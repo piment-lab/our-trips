@@ -125,6 +125,10 @@ body.shown .app,body.shown nav.tabs{opacity:1;transform:none;animation:none}
 .pk-row{display:flex;align-items:flex-start;gap:2px;padding:2px 2px 2px 6px;transition:opacity .25s,transform .25s}
 .pk-row.leaving{opacity:0;transform:translateX(16px)}
 .pk-row .gt-c{margin-top:2px}
+.gt-grip{flex:none;width:26px;height:44px;margin:0 -6px 0 -4px;border:0;background:none;color:#b3bccb;display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;padding:0;-webkit-user-select:none;user-select:none}
+.gt-grip:hover{color:#5b6b85}
+.gt-row.dragging{z-index:5;background:#fff;box-shadow:0 8px 22px rgba(20,40,80,.18);border-radius:12px;transition:box-shadow .15s;cursor:grabbing}
+.gt-row.shift{transition:transform .18s ease}
 .pk-b{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px;border:0;background:none;text-align:left;padding:12px 2px;cursor:pointer;color:var(--ink)}
 .pk-t{font-size:16px;overflow-wrap:anywhere}
 .pk-m{font-size:13px;color:var(--sub);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
@@ -1433,6 +1437,46 @@ function gtHtml(){
   if(S.canWrite)h+='<button class="gt-add" id="gtAdd"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 11.5V12a8 8 0 1 1-4.7-7.3"/><path d="M8.5 11.5l3 3 8-8"/><path d="M19 15v6M16 18h6"/></svg>タスクを追加</button><div id="gtNew"></div>';
   return h+'<div id="gtList">'+gtListHtml()+'</div></div>';
 }
+var GT_GRIP='<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>';
+function gtDragBind(list){
+  list.querySelectorAll('[data-gtg]').forEach(function(g){
+    g.addEventListener('click',function(e){e.preventDefault()});
+    g.addEventListener('pointerdown',function(e){
+      if(e.button>0)return;e.preventDefault();
+      var row=g.closest('.gt-row'),rows=[].slice.call(list.querySelectorAll('.gt-row[data-gt]'));
+      if(rows.length<2)return;
+      gtClosePops();if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+      var from=rows.indexOf(row),rects=rows.map(function(r){return r.getBoundingClientRect()}),h=rects[from].height,y0=e.clientY,to=from,moved=false;
+      var star=row.dataset.star,lo=0,hi=rows.length-1;
+      while(rows[lo].dataset.star!==star)lo++;while(rows[hi].dataset.star!==star)hi--;
+      S.gtDrag=true;try{g.setPointerCapture(e.pointerId)}catch(_){}
+      row.classList.add('dragging');rows.forEach(function(r){if(r!==row)r.classList.add('shift')});
+      var mv=function(ev){
+        var dy=ev.clientY-y0;if(Math.abs(dy)>3)moved=true;
+        var top=rects[lo].top-rects[from].top,bot=rects[hi].bottom-rects[from].bottom;
+        dy=Math.max(top,Math.min(bot,dy));
+        row.style.transform='translateY('+dy+'px)';
+        var cy=rects[from].top+dy+h/2,n=0;
+        rows.forEach(function(r,j){if(j!==from&&cy>rects[j].top+rects[j].height/2)n++});
+        to=Math.max(lo,Math.min(hi,n));
+        rows.forEach(function(r,j){if(j===from)return;var t=0;if(j>from&&j<=to)t=-h;else if(j<from&&j>=to)t=h;r.style.transform=t?'translateY('+t+'px)':''});
+      };
+      var up=function(){
+        g.removeEventListener('pointermove',mv);g.removeEventListener('pointerup',up);g.removeEventListener('pointercancel',up);
+        rows.forEach(function(r){r.classList.remove('dragging','shift');r.style.transform=''});
+        S.gtDrag=false;
+        if(!moved||to===from){gtRefresh();return}
+        var ids=rows.map(function(r){return r.dataset.gt});ids.splice(to,0,ids.splice(from,1)[0]);
+        var L=gtItems(),by={};L.forEach(function(x){by[x.id]=x});
+        var bt=S.db.batch(),n=0;
+        ids.forEach(function(id,k){var x=by[id],o=(k+1)*10;if(x&&x.order!==o){x.order=o;bt.update(gtCol().doc(id),{order:o});n++}});
+        gtRefresh();
+        if(n)bt.commit().catch(fail);
+      };
+      g.addEventListener('pointermove',mv);g.addEventListener('pointerup',up);g.addEventListener('pointercancel',up);
+    });
+  });
+}
 function gtListHtml(){
   var L=gtItems();
   var open=L.filter(function(x){return !x.done}).sort(function(a,b){return (b.star?1:0)-(a.star?1:0)||(a.order||0)-(b.order||0)});
@@ -1440,7 +1484,7 @@ function gtListHtml(){
   var ro=S.canWrite?'':' readonly',h='';
   if(!open.length)h+='<p class="note gt-empty">'+(done.length?'すべて完了しました。':'予約やチケットの購入など、旅行までにやることを追加しましょう。')+'</p>';
   open.forEach(function(x){
-    h+='<div class="gt-row" data-gt="'+esc(x.id)+'"><button class="gt-c" data-gtc="'+esc(x.id)+'" aria-label="「'+esc(x.text)+'」を完了にする"'+(S.canWrite?'':' disabled')+'>'+GT_CIRCLE+'</button>'+
+    h+='<div class="gt-row" data-gt="'+esc(x.id)+'" data-star="'+(x.star?1:0)+'">'+(S.canWrite&&open.length>1?'<button type="button" class="gt-grip" data-gtg="'+esc(x.id)+'" aria-label="「'+esc(x.text)+'」をドラッグして並べ替え">'+GT_GRIP+'</button>':'')+'<button class="gt-c" data-gtc="'+esc(x.id)+'" aria-label="「'+esc(x.text)+'」を完了にする"'+(S.canWrite?'':' disabled')+'>'+GT_CIRCLE+'</button>'+
       '<div class="gt-b"><textarea class="gt-t" data-gtt="'+esc(x.id)+'" rows="1" aria-label="タスク" autocomplete="off" enterkeyhint="done"'+ro+'>'+esc(x.text)+'</textarea>'+
       ((x.who||[]).length?'<div class="gt-who">'+avs(x.who)+'</div>':'')+
       (x.notes?'<div class="gt-prev" data-gtp="'+esc(x.id)+'">'+esc(x.notes)+'</div>':'')+
@@ -1465,7 +1509,7 @@ function gtRefresh(){
   var list=document.getElementById('gtList');
   if(!list||(cur()!=='itinerary'&&cur()!=='packing')){soon();return}
   var c=document.getElementById('gtCount');if(c)c.textContent=gtCount();
-  if(list.contains(document.activeElement)||sheetRoot.innerHTML){gtWait=true;return}
+  if(S.gtDrag||list.contains(document.activeElement)||sheetRoot.innerHTML){gtWait=true;return}
   gtWait=false;list.innerHTML=gtListHtml();gtBindList();
 }
 
@@ -1546,6 +1590,7 @@ document.addEventListener('click',function(e){if(!e.target.closest||!e.target.cl
 function gtBindList(){
   var dt=document.getElementById('gtDoneT');if(dt)dt.onclick=function(){S.gtOpen=!S.gtOpen;gtRefresh()};
   var list=document.getElementById('gtList');if(!list)return;
+  gtDragBind(list);
   list.querySelectorAll('.gt-row[data-gt]').forEach(function(row){
     row.addEventListener('focusin',function(){row.classList.add('act');var n=row.querySelector('.gt-n');if(n)gtFit(n)});
     row.addEventListener('focusout',function(){setTimeout(function(){if(!row.contains(document.activeElement))row.classList.remove('act')},0)});
