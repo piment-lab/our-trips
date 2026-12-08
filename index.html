@@ -7,7 +7,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="durip-build" content="2026-12-09-all1">
+<meta name="durip-build" content="2026-12-09-bdrag1">
 <script>
 /* load the newest version: if the server copy is newer than this one, reload */
 (function(){
@@ -371,11 +371,13 @@ textarea.tt-in{resize:vertical;line-height:1.6;padding-top:0}
 .bcol{flex:0 0 min(86vw,360px);scroll-snap-align:start;background:var(--card);border-radius:18px;box-shadow:0 1px 4px rgba(18,40,77,.08);padding:6px 0 10px;display:flex;flex-direction:column;max-height:calc(100vh - 230px);min-height:240px}
 .bc-h{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:12px 18px 6px}
 .bc-h b{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bc-c{font-size:13px;font-weight:700;color:var(--sub);align-self:center}
+.bc-c{font-size:12px;font-weight:600;color:var(--sub);align-self:center;white-space:nowrap;background:#eef2f8;border-radius:999px;padding:2px 9px}
+.bc-c em{font-style:normal;font-size:14px;font-weight:800;color:var(--ink)}
 .bc-h small{grid-column:1/-1;font-size:12px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bc-l{overflow-y:auto;overscroll-behavior:contain;flex:1;min-height:0}
 .bc-e{padding:6px 18px 10px 56px;margin:0}
 .gt-row.b{align-items:flex-start}
+.gt-row.b,.gt-row.b *{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .b-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;border:0;background:none;text-align:left;padding:11px 12px 9px 0;cursor:pointer;color:var(--ink)}
 .b-t{font-size:15px;line-height:1.45;overflow-wrap:anywhere}
 .b-star{color:#2463b0}
@@ -966,7 +968,7 @@ function fail(e){var c=e&&e.code;toast(c==='quota_exceeded'?'保存できる容�
 
 /* ---------- render scheduling (don't clobber typing) ---------- */
 var pending=false;
-function busy(){if(drag)return true;var a=document.activeElement;if(a&&a.closest&&a.closest('.gt'))return true;return a&&view.contains(a)&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&a.type!=='checkbox'&&a.type!=='file'))}
+function busy(){if(drag||S.bDrag)return true;var a=document.activeElement;if(a&&a.closest&&a.closest('.gt'))return true;return a&&view.contains(a)&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&a.type!=='checkbox'&&a.type!=='file'))}
 var rq=0;function soon(){if(rq)return;rq=requestAnimationFrame(function(){rq=0;if(busy()){pending=true;return}render()})}
 document.addEventListener('focusout',function(){setTimeout(function(){if(pending&&!busy()){pending=false;render()}},0)});
 
@@ -1798,7 +1800,7 @@ window.addEventListener('scroll',function(){
   spyRaf=requestAnimationFrame(function(){spyRaf=0;if(Date.now()-spyLock<700)return;setActive(spyIndex())});
 },{passive:true});
 var drag=null,justDragged=false,LONG=420;
-document.addEventListener('touchmove',function(e){if(drag||S.gtDrag)e.preventDefault()},{passive:false});
+document.addEventListener('touchmove',function(e){if(drag||S.gtDrag||S.bDrag)e.preventDefault()},{passive:false});
 function enableDrag(date,tlv){
   if(!tlv)return;
   var grps=[].slice.call(tlv.querySelectorAll('.grp'));
@@ -2139,7 +2141,7 @@ function vTodo(){
   var listOf=function(id){return id==='_general'?S.gen:(allTd[id]||[])};
   var h='<div class="board" id="board">'+cols.map(function(c){
     var l=listOf(c.id),open=l.filter(function(x){return !x.done}).sort(function(a,b){return (b.star?1:0)-(a.star?1:0)||(a.order||0)-(b.order||0)}),done=l.filter(function(x){return x.done});
-    var r='<section class="bcol" data-col="'+esc(c.id)+'" aria-label="'+esc(c.name)+'"><header class="bc-h"><b>'+esc(c.name)+'</b><span class="bc-c">'+(open.length||'')+'</span><small>'+esc(c.sub)+'</small></header>';
+    var r='<section class="bcol" data-col="'+esc(c.id)+'" aria-label="'+esc(c.name)+'"><header class="bc-h"><b>'+esc(c.name)+'</b>'+(l.length?'<span class="bc-c" aria-label="全'+l.length+'件中、未完了'+open.length+'件">未完了 <em>'+open.length+'</em> / '+l.length+'件</span>':'')+'<small>'+esc(c.sub)+'</small></header>';
     if(S.canWrite)r+='<button type="button" class="gt-add" data-badd="'+esc(c.id)+'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 11.5V12a8 8 0 1 1-4.7-7.3"/><path d="M8.5 11.5l3 3 8-8"/><path d="M19 15v6M16 18h6"/></svg>タスクを追加</button><div class="bc-new" data-bnew="'+esc(c.id)+'"></div>';
     r+='<div class="bc-l">';
     if(!open.length)r+='<p class="note bc-e">'+(done.length?'すべて完了しました。':'まだありません。')+'</p>';
@@ -2160,10 +2162,63 @@ function vTodo(){
   bd.querySelectorAll('[data-be]').forEach(function(b){b.onclick=function(){var p=b.dataset.be.split('|'),x=findTd(p[0],p[1])||(p[0]==='_general'?S.gen.filter(function(y){return y.id===p[1]})[0]:null);if(x)taskSheet(p[0],x,'')}});
   bd.querySelectorAll('[data-bdone]').forEach(function(b){b.onclick=function(){S.bOpen=S.bOpen||{};S.bOpen[b.dataset.bdone]=!S.bOpen[b.dataset.bdone];render()}});
   bd.querySelectorAll('[data-badd]').forEach(function(b){b.onclick=function(){bNew(b.dataset.badd)}});
+  if(S.canWrite)bd.querySelectorAll('.bc-l').forEach(bDragBind);
 }
+/* やることリスト：0.5秒長押しでつかんで上下に並べ替え */
+function bDragBind(list){
+  var rows0=[].slice.call(list.querySelectorAll('.gt-row[data-bk]'));if(rows0.length<2)return;
+  function start(row,sy,pid){
+    var rows=[].slice.call(list.querySelectorAll('.gt-row[data-bk]')),from=rows.indexOf(row);if(from<0)return;
+    var rects=rows.map(function(r){return r.getBoundingClientRect()}),h=rects[from].height,st0=list.scrollTop,cy=sy,to=from,moved=false,raf=0;
+    var star=row.dataset.star,lo=0,hi=rows.length-1;while(rows[lo].dataset.star!==star)lo++;while(rows[hi].dataset.star!==star)hi--;
+    if(lo===hi)return;
+    S.bDrag=true;if(navigator.vibrate)try{navigator.vibrate(12)}catch(_){}
+    row.classList.add('dragging');rows.forEach(function(r){if(r!==row)r.classList.add('shift')});document.body.classList.add('nosel');
+    var lay=function(){
+      var dy=cy-sy+(list.scrollTop-st0);if(Math.abs(dy)>3)moved=true;
+      dy=Math.max(rects[lo].top-rects[from].top,Math.min(rects[hi].bottom-rects[from].bottom,dy));
+      row.style.transform='translateY('+dy+'px)';
+      var c=rects[from].top+dy+h/2,n=0;rows.forEach(function(r,j){if(j!==from&&c>rects[j].top+rects[j].height/2)n++});
+      to=Math.max(lo,Math.min(hi,n));
+      rows.forEach(function(r,j){if(j===from)return;var t=0;if(j>from&&j<=to)t=-h;else if(j<from&&j>=to)t=h;r.style.transform=t?'translateY('+t+'px)':''});
+    };
+    var tick=function(){var b=list.getBoundingClientRect(),v=0;
+      if(cy>b.bottom-70)v=Math.min(14,(cy-(b.bottom-70))/4);else if(cy<b.top+70)v=-Math.min(14,(b.top+70-cy)/4);
+      if(v){var o=list.scrollTop;list.scrollTop+=v;if(list.scrollTop!==o)lay()}raf=requestAnimationFrame(tick)};
+    var mv=function(ev){if(ev.pointerId!==pid)return;ev.preventDefault();cy=ev.clientY;lay()};
+    var up=function(ev){if(ev.pointerId!==pid)return;
+      document.removeEventListener('pointermove',mv);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',up);
+      cancelAnimationFrame(raf);document.body.classList.remove('nosel');
+      var eat=function(ce){ce.preventDefault();ce.stopPropagation()};document.addEventListener('click',eat,true);setTimeout(function(){document.removeEventListener('click',eat,true)},350);
+      if(!moved||to===from){rows.forEach(function(r){r.classList.remove('dragging','shift');r.style.transform=''});S.bDrag=false;if(pending){pending=false;render()}return}
+      var keys=rows.map(function(r){return r.dataset.bk});keys.splice(to,0,keys.splice(from,1)[0]);
+      var bt=S.db.batch(),n=0;
+      keys.forEach(function(k,i){var q=k.split('|'),x=findTd(q[0],q[1])||(q[0]==='_general'?S.gen.filter(function(y){return y.id===q[1]})[0]:null),o=(i+1)*10;
+        if(x&&x.order!==o){x.order=o;bt.update(S.db.doc(tdPath(q[0])+'/'+q[1]),{order:o});n++}});
+      var sl=list.scrollTop,col=list.closest('[data-col]');col=col&&col.dataset.col;
+      S.bDrag=false;pending=false;render();
+      var nl=col&&document.querySelector('[data-col="'+col+'"] .bc-l');if(nl)nl.scrollTop=sl;
+      if(n)bt.commit().catch(fail);
+    };
+    document.addEventListener('pointermove',mv,{passive:false});document.addEventListener('pointerup',up);document.addEventListener('pointercancel',up);
+    raf=requestAnimationFrame(tick);
+  }
+  rows0.forEach(function(row){
+    row.addEventListener('contextmenu',function(e){if(row.classList.contains('press')||S.bDrag)e.preventDefault()});
+    row.addEventListener('pointerdown',function(e){
+      if(e.button>0||S.bDrag||e.target.closest('.gt-c'))return;
+      var sx=e.clientX,sy=e.clientY,pid=e.pointerId;row.classList.add('press');
+      var cancel=function(){clearTimeout(tm);row.classList.remove('press');document.removeEventListener('pointermove',pre);document.removeEventListener('pointerup',cancel);document.removeEventListener('pointercancel',cancel)};
+      var pre=function(ev){if(ev.pointerId===pid&&Math.hypot(ev.clientX-sx,ev.clientY-sy)>8)cancel()};
+      var tm=setTimeout(function(){cancel();start(row,sy,pid)},500);
+      document.addEventListener('pointermove',pre);document.addEventListener('pointerup',cancel);document.addEventListener('pointercancel',cancel);
+    });
+  });
+}
+
 function bRow(tid,x){
   var k=esc(tid)+'|'+esc(x.id);
-  return '<div class="gt-row b'+(x.done?' done':'')+'"><button type="button" class="gt-c'+(x.done?' on':'')+'" data-bc="'+k+'" aria-label="「'+esc(x.text)+'」を'+(x.done?'未完了に戻す':'完了にする')+'"'+(S.canWrite?'':' disabled')+'>'+GT_CIRCLE+'</button>'+
+  return '<div class="gt-row b'+(x.done?' done':'')+'"'+(x.done?'':' data-bk="'+k+'" data-star="'+(x.star?1:0)+'"')+'><button type="button" class="gt-c'+(x.done?' on':'')+'" data-bc="'+k+'" aria-label="「'+esc(x.text)+'」を'+(x.done?'未完了に戻す':'完了にする')+'"'+(S.canWrite?'':' disabled')+'>'+GT_CIRCLE+'</button>'+
     '<button type="button" class="b-b" data-be="'+k+'"'+(S.canWrite?'':' disabled')+'><span class="b-t">'+esc(x.text||'')+(x.star?' <span class="b-star" aria-label="スター">★</span>':'')+'</span>'+(x.notes?'<span class="b-n">'+esc(x.notes)+'</span>':'')+
     ((x.due||(x.who||[]).length)?'<span class="b-m">'+(x.due?'<span class="gt-due'+(!x.repeat&&!x.done&&x.due<todayS()?' over':'')+'">'+esc(dueLabel(x))+'</span>':'')+avs(x.who)+'</span>':'')+'</button></div>';
 }
