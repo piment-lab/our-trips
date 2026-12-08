@@ -13,3 +13,6 @@ rep('<meta name="application-name" content="Durip">', '<meta name="application-n
 rep('<title>Durip</title>', '<title>ポイ活</title>');
 rep('<meta name="theme-color" content="#0b1a3a">', '<meta name="theme-color" content="#e05a3a">');
 fs.writeFileSync('poikatsu/index.html', s);
+// アプリの更新チェック用の小さなファイル（version.json）を index.html の build に合わせる
+const bm = /name="durip-build" content="([^"]+)"/.exec(fs.readFileSync('index.html', 'utf8'));
+if (bm) fs.writeFileSync('version.json', JSON.stringify({ build: bm[1] }) + '\n');

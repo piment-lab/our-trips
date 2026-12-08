@@ -1,5 +1,5 @@
 /* Durip offline cache */
-var V='durip-v1';
+var V='durip-v2';
 var CORE=['./','index.html','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png',
  'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',
  'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js',
@@ -16,9 +16,15 @@ self.addEventListener('fetch',function(e){
   if(r.method!=='GET')return;
   if(u.pathname.indexOf('/poikatsu/')>=0)return;
   if(u.hostname.indexOf('googleapis.com')>=0||u.hostname.indexOf('firebaseio')>=0)return; /* Firestore handles its own offline data */
+  if(u.pathname.slice(-12)==='version.json')return;
   if(r.mode==='navigate'||(u.origin===location.origin&&/\.html?$|\/$/.test(u.pathname))){
-    e.respondWith(fetch(r).then(function(res){var c=res.clone();caches.open(V).then(function(k){k.put(r,c)});return res})
-      .catch(function(){return caches.match(r).then(function(m){return m||caches.match('index.html')})}));
+    /* open instantly from cache, refresh the cache in the background (the page itself reloads when a new build exists) */
+    var net=fetch(r).then(function(res){if(res&&res.ok){var c=res.clone();caches.open(V).then(function(k){k.put(r,c)})}return res});
+    e.waitUntil(net.catch(function(){}));
+    e.respondWith(caches.match(r).then(function(m){
+      if(m)return m;
+      return net.catch(function(){return caches.match('index.html')});
+    }));
     return;
   }
   if(u.origin===location.origin||/gstatic\.com|unpkg\.com/.test(u.hostname)){
