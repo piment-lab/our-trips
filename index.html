@@ -379,6 +379,8 @@ textarea.tt-in{resize:vertical;line-height:1.6;padding-top:0}
 .bc-c em{font-style:normal;font-size:14px;font-weight:800;color:var(--ink)}
 .bc-h small{grid-column:1/-1;font-size:12px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bc-l{overflow-y:auto;overscroll-behavior:contain;flex:1;min-height:0}
+html.lockpage,html.lockpage body{overflow:hidden;overscroll-behavior:none;height:100%}
+html.lockpage .board{overscroll-behavior-x:contain}
 .bc-e{padding:6px 18px 10px 56px;margin:0}
 .gt-row.b{align-items:flex-start}
 .gt-row.b .gt-grip{height:44px;align-self:flex-start;touch-action:none}
@@ -1836,7 +1838,8 @@ window.addEventListener('scroll',function(){
   spyRaf=requestAnimationFrame(function(){spyRaf=0;if(Date.now()-spyLock<700)return;setActive(spyIndex())});
 },{passive:true});
 var drag=null,justDragged=false,LONG=420;
-document.addEventListener('touchmove',function(e){if(drag||S.gtDrag||S.bDrag)e.preventDefault()},{passive:false});
+document.addEventListener('touchmove',function(e){if(drag||S.gtDrag||S.bDrag){e.preventDefault();return}
+  if(document.documentElement.classList.contains('lockpage')&&!(e.target.closest&&e.target.closest('.bc-l,.board,.sheet,textarea,input')))e.preventDefault()},{passive:false});
 function enableDrag(date,tlv){
   if(!tlv)return;
   var grps=[].slice.call(tlv.querySelectorAll('.grp'));
@@ -2834,6 +2837,7 @@ function render(){
   if(S.status==='loading'&&!S.trips.length){view.innerHTML='<div class="card empty"><p class="note">旅行データを読み込んでいます…</p></div>';return}
   if(S.status==='slow'&&!S.trips.length){headApp('Durip');view.innerHTML='<div class="card empty"><strong>まだデータに届いていません</strong><p class="note">通信状況を確認して、少しお待ちください。</p></div>';return}
   if(!POI&&v!=='home'&&v!=='calendar'&&!trip()){if(S.trips.length){selectTrip(S.trips[0].id)}else{v='home'}}
+  document.documentElement.classList.toggle('lockpage',v==='packing'); /* to-do board: the page itself stays still, only the lists scroll */
   if(v!=='map'&&v!=='itinerary'&&chart)dropMap();
   VIEWS[v]();
   fab.hidden=true;
