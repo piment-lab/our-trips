@@ -370,15 +370,28 @@ textarea.tt-in{resize:vertical;line-height:1.6;padding-top:0}
 .tt-chip{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 18px;border-radius:999px;border:0;background:var(--soft);color:var(--ink);font-size:15px;cursor:pointer}
 .tt-chip svg{color:var(--sub)}
 .tdpg{display:flex;flex-direction:column;gap:12px;touch-action:pan-y;min-height:50vh;will-change:transform}
-.board{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:thin;margin:0 calc(-1*max(16px,env(safe-area-inset-right,0px))) 0 calc(-1*max(16px,env(safe-area-inset-left,0px)));padding:2px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));scroll-padding-left:max(16px,env(safe-area-inset-left,0px));align-items:flex-start}
-.bcol{flex:0 0 min(86vw,360px);scroll-snap-align:start;background:var(--card);border-radius:18px;box-shadow:0 1px 4px rgba(18,40,77,.08);padding:6px 0 10px;display:flex;flex-direction:column;max-height:calc(100vh - 230px);max-height:var(--bh,calc(100dvh - 230px));min-height:240px}
+.btabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1*max(16px,env(safe-area-inset-right,0px))) 0 calc(-1*max(16px,env(safe-area-inset-left,0px)));padding:0 max(12px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line);background:var(--bg)}
+.btabs::-webkit-scrollbar{display:none}
+.btabs button{flex:none;position:relative;display:flex;align-items:center;gap:6px;min-height:48px;padding:0 14px;border:0;background:none;color:var(--sub);font-size:15px;font-weight:600;white-space:nowrap;cursor:pointer}
+.btabs button em{font-style:normal;font-size:12px;font-weight:700;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:#e3e9f2;color:var(--sub);display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box}
+.btabs button.on{color:#2463b0}
+.btabs button.on::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:#2463b0}
+.btabs button.on em{background:#dbe7f7;color:#2463b0}
+.bfab{position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(86px + env(safe-area-inset-bottom,0px));z-index:12;width:60px;height:60px;border-radius:18px;border:0;background:#2463b0;color:#fff;box-shadow:0 6px 18px rgba(36,99,176,.38);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .15s}
+.bfab:active{transform:scale(.92)}
+.board .gt-add[data-badd]{display:none}
+.board{display:flex;gap:0;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:thin;margin:0 calc(-1*max(16px,env(safe-area-inset-right,0px))) 0 calc(-1*max(16px,env(safe-area-inset-left,0px)));padding:0;scroll-padding-left:0;align-items:flex-start;scrollbar-width:none;background:var(--card)}
+.board::-webkit-scrollbar{display:none}
+.bcol{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;background:var(--card);border-radius:0;box-shadow:none;padding:6px 0 10px;display:flex;flex-direction:column;max-height:calc(100vh - 230px);max-height:var(--bh,calc(100dvh - 230px));min-height:240px}
 .bc-h{flex:none;border-bottom:1px solid transparent;transition:border-color .2s}.bcol.scrolled .bc-h{border-bottom-color:var(--line)}
 .bc-h{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:12px 18px 6px}
 .bc-h b{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bc-c{font-size:12px;font-weight:600;color:var(--sub);align-self:center;white-space:nowrap;background:#eef2f8;border-radius:999px;padding:2px 9px}
 .bc-c em{font-style:normal;font-size:14px;font-weight:800;color:var(--ink)}
 .bc-h small{grid-column:1/-1;font-size:12px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bc-l{overflow-y:auto;overscroll-behavior:contain;flex:1;min-height:0}
+.bc-l{overflow-y:auto;overscroll-behavior:contain;flex:1;min-height:0;padding-bottom:84px}
+.board .bcol{max-height:var(--bh,calc(100dvh - 230px));padding-top:0}
+.board .bc-h{padding-top:14px}
 html.lockpage,html.lockpage body{overflow:hidden;overscroll-behavior:none;height:100%}
 html.lockpage .board{overscroll-behavior-x:contain}
 .bc-e{padding:6px 18px 10px 56px;margin:0}
@@ -2179,7 +2192,9 @@ function vTodo(){
   var trs=S.trips.slice().sort(function(a,b){return D(a.start)-D(b.start)});
   var cols=POI?[{id:'_general',name:'ポイ活',sub:'申し込み・条件達成・ポイント受け取りなど'}]:[{id:'_general',name:'全体',sub:'旅行に関係なく、やりたいこと・やるべきこと'}].concat(trs.map(function(t){return {id:t.id,name:t.title,sub:dots(t.start)+(t.end&&t.end!==t.start?' – '+dots(t.end):'')+(t.place?' ・ '+t.place:'')}}));
   var listOf=function(id){return id==='_general'?S.gen:(allTd[id]||[])};
-  var h='<div class="board" id="board">'+cols.map(function(c){
+  var h='<div class="btabs" id="btabs" role="tablist" aria-label="リスト">'+cols.map(function(c,i){var l=listOf(c.id),n=l.filter(function(x){return !x.done}).length;
+      return '<button type="button" role="tab" data-bt="'+i+'"'+(i===0?' class="on"':'')+'>'+esc(c.name)+(n?'<em>'+n+'</em>':'')+'</button>'}).join('')+'</div>'+
+    '<div class="board" id="board">'+cols.map(function(c){
     var l=listOf(c.id),open=l.filter(function(x){return !x.done}).sort(function(a,b){return (b.star?1:0)-(a.star?1:0)||(a.order||0)-(b.order||0)}),done=l.filter(function(x){return x.done});
     var r='<section class="bcol" data-col="'+esc(c.id)+'" aria-label="'+esc(c.name)+'"><header class="bc-h"><b>'+esc(c.name)+'</b>'+(l.length?'<span class="bc-c" aria-label="全'+l.length+'件中、未完了'+open.length+'件">未完了 <em>'+open.length+'</em> / '+l.length+'件</span>':'')+'<small>'+esc(c.sub)+'</small></header>';
     if(S.canWrite)r+='<button type="button" class="gt-add" data-badd="'+esc(c.id)+'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 11.5V12a8 8 0 1 1-4.7-7.3"/><path d="M8.5 11.5l3 3 8-8"/><path d="M19 15v6M16 18h6"/></svg>タスクを追加</button><div class="bc-new" data-bnew="'+esc(c.id)+'"></div>';
@@ -2188,16 +2203,19 @@ function vTodo(){
     open.forEach(function(x){r+=bRow(c.id,x)});
     if(done.length){var op=S.bOpen&&S.bOpen[c.id];r+='<button type="button" class="gt-dh" data-bdone="'+esc(c.id)+'" aria-expanded="'+!!op+'"><span>完了済み（'+done.length+'）</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>';
       if(op)done.forEach(function(x){r+=bRow(c.id,x)})}
-    return r+'</div></section>'}).join('')+'</div><div class="tddots" id="bdots" aria-hidden="true">'+cols.map(function(c,i){return '<i'+(i===0?' class="on"':'')+'></i>'}).join('')+'</div>';
+    return r+'</div></section>'}).join('')+'</div>'+(S.canWrite?'<button type="button" class="bfab" id="bfab" aria-label="タスクを追加"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>':'');
   view.innerHTML=h;
   var bd=document.getElementById('board');
   if(S.bScroll)bd.scrollLeft=S.bScroll;
-  var bdots=document.querySelectorAll('#bdots i'),upd=function(){S.bScroll=bd.scrollLeft;var w=bd.querySelector('.bcol').offsetWidth+12,k=Math.round(bd.scrollLeft/w);bdots.forEach(function(d,i){d.classList.toggle('on',i===k)})};
+  var tabs=[].slice.call(document.querySelectorAll('#btabs [data-bt]')),curK=-1,upd=function(){S.bScroll=bd.scrollLeft;var w=bd.clientWidth||1,k=Math.round(bd.scrollLeft/w);if(k===curK)return;curK=k;S.bCol=cols[k]&&cols[k].id;
+      tabs.forEach(function(b,i){var on=i===k;b.classList.toggle('on',on);b.setAttribute('aria-selected',on);if(on){var bx=b.parentNode;bx.scrollTo({left:b.offsetLeft-(bx.clientWidth-b.offsetWidth)/2,behavior:'smooth'})}})};
+  tabs.forEach(function(b){b.onclick=function(){bd.scrollTo({left:(+b.dataset.bt)*bd.clientWidth,behavior:'smooth'})}});
+  var fab=document.getElementById('bfab');if(fab)fab.onclick=function(){var k=Math.round(bd.scrollLeft/(bd.clientWidth||1)),c=cols[k];if(!c)return;var l=bd.querySelectorAll('.bc-l')[k];if(l)l.scrollTop=0;bNew(c.id)};
   bd.addEventListener('scroll',upd,{passive:true});upd();
   /* keep each column inside the screen, so its title stays put and only the tasks scroll */
   var fitB=function(){if(!document.body.contains(bd))return window.removeEventListener('resize',fitB);var nav=document.querySelector('nav.tabs'),nb=nav?nav.getBoundingClientRect().height:72;
     var top=bd.getBoundingClientRect().top+window.scrollY,hgt=Math.max(260,window.innerHeight-top-nb-28);bd.style.setProperty('--bh',hgt+'px')};
-  fitB();window.addEventListener('resize',fitB);
+  fitB();window.addEventListener('resize',fitB);if(S.bScroll)bd.scrollLeft=S.bScroll;upd();
   bd.querySelectorAll('.bc-l').forEach(function(l){var c=l.closest('.bcol'),f=function(){c.classList.toggle('scrolled',l.scrollTop>4)};l.addEventListener('scroll',f,{passive:true});f()});
   bd.querySelectorAll('[data-bc]').forEach(function(b){b.onclick=function(){var p=b.dataset.bc.split('|'),x=findTd(p[0],p[1])||(p[0]==='_general'?S.gen.filter(function(y){return y.id===p[1]})[0]:null);if(!x)return;
     var ref=S.db.doc(tdPath(p[0])+'/'+p[1]);
