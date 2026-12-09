@@ -216,6 +216,8 @@ main{flex:1;margin-top:-18px;background:var(--bg);border-radius:20px 20px 0 0;pa
 .dp-l span{display:inline-block;min-width:3.2em;color:#5b6b85;font-variant-numeric:tabular-nums}
 .dp-l small,.dp-n{display:block;color:#5b6b85;font-size:11.5px}
 .dp-s{font-size:12.5px;color:#5b6b85}
+.dp-u{font-size:12.5px;font-weight:700;color:#2463b0}
+.dpin.ok span{box-shadow:0 0 0 3px rgba(232,121,106,.55),0 3px 8px rgba(0,0,0,.3)}
 .dp-a{display:flex;gap:8px;margin-top:4px}
 .dp-a a{flex:1;text-align:center;font-size:12.5px;font-weight:700;color:#2463b0;border:1.5px solid #c9d4e2;border-radius:999px;padding:6px 0;text-decoration:none}
 .fltpin span{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:#fff;color:#163a6b;font-size:15px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
@@ -488,7 +490,7 @@ textarea.tt-in{resize:vertical;line-height:1.6;padding-top:0}
 nav.tabs{transition:transform .32s cubic-bezier(.2,.8,.2,1)}
 body.navhide nav.tabs{transform:translateY(110%)}
 body.navhide .pk-fab{transform:translateY(80px)}
-.bkmap{height:220px;border-radius:16px;overflow:hidden;background:#dfeaf3;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 16px;margin-bottom:6px}
+.bkmap{height:300px;border-radius:16px;overflow:hidden;background:#dfeaf3;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 16px;margin-bottom:6px}
 .bkmap.on{display:block;padding:0}
 .hpin span{display:inline-flex;flex-direction:column;align-items:center;gap:2px;transform:translate(-50%,-115%);white-space:nowrap;background:#fff;color:#12284d;font:700 12px/1.1 'Hiragino Sans','Noto Sans JP',sans-serif;padding:5px 9px;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.28);position:relative}
 .hpin span::after{content:"";position:absolute;left:50%;bottom:-5px;margin-left:-5px;border:5px solid transparent;border-bottom:0;border-top-color:#fff}
@@ -1157,11 +1159,13 @@ function drawBkMap(kind){kind=kind||'hotel';if(S.canWrite)fillBkGeo(kind);
   bkMap=L.map(el,{zoomControl:false,scrollWheelZoom:false,touchZoom:true,tap:false});L.control.zoom({position:'topright',zoomInTitle:'拡大',zoomOutTitle:'縮小'}).addTo(bkMap);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(bkMap);
   var ll=[];
-  pts.forEach(function(b){ll.push([b.lat,b.lng]);
-    var m=L.marker([b.lat,b.lng],{icon:L.divIcon({className:'hpin'+(b.status==='ok'?' ok':'')+(kind==='spot'?' sp-'+spKey(b.cat):''),html:'<span>'+(kind==='spot'?'':(b.price?'<b>'+money(b.price,b.cur)+'</b>':''))+'<small>'+esc((b.name||'').slice(0,14))+'</small></span>',iconSize:null,iconAnchor:[0,0]})}).addTo(bkMap);
-    m.bindPopup('<div class="hpop">'+(b.img?'<img alt="" src="'+esc(b.img)+'" referrerpolicy="no-referrer">':'')+'<b>'+esc(b.name||'ホテル')+'</b><div>'+(b.rating?'★'+(+b.rating).toFixed(1)+' ':'')+(b.price?money(b.price,b.cur)+(b.per==='night'?'/泊':''):'')+'</div>'+
-      '<a href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent((b.name||'')+' '+(b.addr||b.area||''))+'" target="_blank" rel="noopener">Googleマップで最新の評価・料金を見る</a>'+
-      (b.url?'<a href="'+esc(b.url)+'" target="_blank" rel="noopener">予約ページを開く</a>':'')+'</div>',{maxWidth:240});
+  pts.forEach(function(b,k){ll.push([b.lat,b.lng]);
+    var food=kind==='spot'&&spKey(b.cat)==='food',c=kind==='hotel'?'#163a6b':food?'#c0563f':'#7a4e8c';
+    var x={k:kind,src:b,c:c,title:b.name||(kind==='hotel'?'ホテル':'行きたい場所'),sub:(kind==='hotel'?'ホテル・'+(b.status==='ok'?'確定':'候補'):spCat(b.cat)[1]+(b.status==='ok'?'・行く！':'・候補'))+(b.area?' ・ '+b.area:''),place:((b.name||'')+' '+(b.addr||b.area||'')).trim()};
+    var m=L.marker([b.lat,b.lng],{icon:L.divIcon({className:'dpin'+(b.status==='ok'?' ok':''),html:'<span style="--c:'+c+'"><i>'+(kind==='hotel'?ic('bed'):String(k+1))+'</i></span>',iconSize:[30,40],iconAnchor:[15,37],popupAnchor:[0,-34]}),riseOnHover:true}).addTo(bkMap);
+    m.bindPopup(pinPop(x),{className:'dpopw',maxWidth:260,minWidth:190,closeButton:false,autoPanPadding:[24,40]});
+    m.on('mouseover',function(){if(window.matchMedia&&matchMedia('(hover:hover)').matches)m.openPopup()});
+    m.on('popupopen',function(){var e=m.getElement();if(e)e.classList.add('on')});m.on('popupclose',function(){var e=m.getElement();if(e)e.classList.remove('on')});
   });
   if(ll.length===1)bkMap.setView(ll[0],14);else bkMap.fitBounds(ll,{padding:[40,40]});
   setTimeout(function(){if(bkMap)bkMap.invalidateSize()},350);
@@ -1976,6 +1980,7 @@ function pinPop(x){
   if(x.k==='plan')h+='<ul class="dp-l">'+x.more.map(function(m){return '<li><span>'+esc(m.time||'')+'</span>'+esc(m.title||'')+(m.note?'<small>'+esc(String(m.note).split('\n')[0].slice(0,60))+'</small>':'')+'</li>'}).join('')+'</ul>';
   else h+='<div class="dp-s">'+(b.rating?'★'+(+b.rating).toFixed(1)+'　':'')+(b.price&&typeof money==='function'?money(b.price,b.cur)+(b.per==='night'?'/泊':'')+'　':'')+esc(x.sub)+'</div>'+(b.memo||b.note?'<small class="dp-n">'+esc(String(b.memo||b.note).slice(0,80))+'</small>':'');
   var q=encodeURIComponent(x.place||x.title);
+  if(x.k!=='plan'&&b.url)h+='<a class="dp-u" href="'+esc(b.url)+'" target="_blank" rel="noopener">'+(x.k==='hotel'?'予約ページを開く':'お店のページを開く')+'</a>';
   return h+'<div class="dp-a"><a href="https://www.google.com/maps/search/?api=1&query='+q+'" target="_blank" rel="noopener">お店・場所を見る</a><a href="https://www.google.com/maps/dir/?api=1&destination='+q+'" target="_blank" rel="noopener">ナビ</a></div></div>';
 }
 function mapPoints(days){
