@@ -1751,8 +1751,8 @@ document.addEventListener('click',function(e){if(!e.target.closest||!e.target.cl
 function gtBindList(){
   var dt=document.getElementById('gtDoneT');if(dt)dt.onclick=function(){if(dt.blur)dt.blur();S.gtOpen=!S.gtOpen;try{localStorage.setItem('gtOpen',S.gtOpen?'1':'')}catch(e){}gtRefresh();if(S.gtOpen)setTimeout(function(){var f=document.querySelector('.gt-row.done');if(f&&f.scrollIntoView)f.scrollIntoView({behavior:'smooth',block:'nearest'})},60)};
   var dc=document.getElementById('gtDoneC');if(dc)dc.onclick=function(){S.gtOpen=false;try{localStorage.setItem('gtOpen','')}catch(e){}if(dc.blur)dc.blur();gtRefresh();var t=document.getElementById('gtDoneT');if(t&&t.scrollIntoView)t.scrollIntoView({behavior:'smooth',block:'nearest'})};
-  list.querySelectorAll('[data-gtv]').forEach(function(b){b.onclick=function(){var x=gtItems().filter(function(y){return y.id===b.dataset.gtv})[0];if(x)taskSheet(GTX==='_general'?'_general':(trip()&&trip().id),x)}});
   var list=document.getElementById('gtList');if(!list)return;
+  list.querySelectorAll('[data-gtv]').forEach(function(b){b.onclick=function(){var x=gtItems().filter(function(y){return y.id===b.dataset.gtv})[0];if(x)taskSheet(GTX==='_general'?'_general':(trip()&&trip().id),x)}});
   gtDragBind(list);
   list.querySelectorAll('.gt-row[data-gt]').forEach(function(row){
     row.addEventListener('focusin',function(){row.classList.add('act');var n=row.querySelector('.gt-n');if(n)gtFit(n)});
@@ -2263,7 +2263,8 @@ function vTodo(){
     return r+'</div></section>'}).join('')+'</div>'+(S.canWrite?'<button type="button" class="bfab" id="bfab" aria-label="タスクを追加"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>':'');
   view.innerHTML=h;
   var bd=document.getElementById('board');
-  if(S.bScroll)bd.scrollLeft=S.bScroll;
+  var bStart=S.bScroll!=null?S.bScroll:bd.clientWidth; /* first open: 全体, not the ★ tab */
+  bd.scrollLeft=bStart;
   var tabs=[].slice.call(document.querySelectorAll('#btabs [data-bt]')),curK=-1,upd=function(){S.bScroll=bd.scrollLeft;var w=bd.clientWidth||1,k=Math.round(bd.scrollLeft/w);if(k===curK)return;curK=k;S.bCol=cols[k]&&cols[k].id;
       tabs.forEach(function(b,i){var on=i===k;b.classList.toggle('on',on);b.setAttribute('aria-selected',on);if(on){var bx=b.parentNode;bx.scrollTo({left:b.offsetLeft-(bx.clientWidth-b.offsetWidth)/2,behavior:'smooth'})}})};
   tabs.forEach(function(b){b.onclick=function(){if(S.bDrag)return;bd.scrollTo({left:(+b.dataset.bt)*bd.clientWidth,behavior:'smooth'})}});
@@ -2307,7 +2308,7 @@ function vTodo(){
   /* keep each column inside the screen, so its title stays put and only the tasks scroll */
   var fitB=function(){if(!document.body.contains(bd))return window.removeEventListener('resize',fitB);var nav=document.querySelector('nav.tabs'),nb=nav?nav.getBoundingClientRect().height:72;
     var top=bd.getBoundingClientRect().top+window.scrollY,hgt=Math.max(260,window.innerHeight-top-nb-28);bd.style.setProperty('--bh',hgt+'px')};
-  fitB();window.addEventListener('resize',fitB);bd.scrollLeft=S.bScroll!=null?S.bScroll:bd.clientWidth;upd();
+  fitB();window.addEventListener('resize',fitB);bd.scrollLeft=bStart;upd();
   /* keep each list's scroll position when the screen is redrawn (opening 完了済み, checking a task, updates from the other phone) */
   S.bTop=S.bTop||{};
   bd.querySelectorAll('.bc-l').forEach(function(l){var c=l.closest('.bcol'),id=c.dataset.col,f=function(){c.classList.toggle('scrolled',l.scrollTop>4);S.bTop[id]=l.scrollTop};
