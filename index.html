@@ -646,6 +646,9 @@ textarea.gt-t{display:block;resize:none;overflow:hidden;min-height:1.45em;font-f
 .gt-row.done .gt-t{color:#8a97ab;text-decoration:line-through}
 .gt-nd{font-size:12.5px;color:#9aa6b8;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .gt-dh{display:flex;align-items:center;justify-content:space-between;min-height:48px;margin-top:4px;padding:0 16px;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font-size:14px;font-weight:700;cursor:pointer}
+.gt-open{flex:1;min-width:0;border:0;background:none;padding:10px 0;text-align:left;display:flex;flex-direction:column;gap:2px;cursor:pointer;font:inherit;color:inherit}
+.gt-row.done{animation:gtin .22s ease-out both}
+@keyframes gtin{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 .gt-dh svg{transition:transform .2s}.gt-dh[aria-expanded="true"] svg{transform:rotate(180deg)}
 .secrow{display:flex;justify-content:space-between;align-items:baseline;margin-top:4px}
 .secrow h3{margin:0;font-size:15px}
@@ -963,6 +966,7 @@ var HUES=['#163a6b','#2f5d8a','#7a4e8c','#b0574a','#3e7a6a','#8a6a2f'];
 var S={db:null,assets:null,canWrite:true,uid:null,status:'loading',
   trips:[],events:[],todos:[],bk:[],costs:[],gen:[],tdPage:null,members:[],cal:null,tid:LS('tid',null),items:[],pack:[],photos:[],memos:{},
   dayIdx:0,open:null,tripReady:false};
+try{S.gtOpen=!!localStorage.getItem('gtOpen')}catch(e){}
 var subs=[],hdr=document.getElementById('hdr'),view=document.getElementById('view'),fab=document.getElementById('fab'),sheetRoot=document.getElementById('sheetRoot');
 function trip(){for(var i=0;i<S.trips.length;i++)if(S.trips[i].id===S.tid)return S.trips[i];return null}
 function col(name){return S.db.collection('trips/'+S.tid+'/'+name)}
@@ -1575,7 +1579,7 @@ function gtListHtml(){
   if(done.length){
     h+='<button class="gt-dh" id="gtDoneT" aria-expanded="'+!!S.gtOpen+'"><span>完了済み（'+done.length+'）</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>';
     if(S.gtOpen)done.forEach(function(x){
-      h+='<div class="gt-row done"><button class="gt-c on" data-gtu="'+esc(x.id)+'" aria-label="「'+esc(x.text)+'」を未完了に戻す"'+(S.canWrite?'':' disabled')+'>'+GT_CIRCLE+'</button><div class="gt-b"><span class="gt-t">'+esc(x.text)+'</span>'+(x.notes?'<span class="gt-nd">'+esc(x.notes)+'</span>':'')+(x.due?'<span class="gt-nd">'+esc(dueLabel(x))+'</span>':'')+'</div>'+
+      h+='<div class="gt-row done"><button class="gt-c on" data-gtu="'+esc(x.id)+'" aria-label="「'+esc(x.text)+'」を未完了に戻す"'+(S.canWrite?'':' disabled')+'>'+GT_CIRCLE+'</button><button type="button" class="gt-b gt-open" data-gtv="'+esc(x.id)+'" aria-label="「'+esc(x.text)+'」の内容を見る"><span class="gt-t">'+esc(x.text)+'</span>'+(x.notes?'<span class="gt-nd">'+esc(x.notes)+'</span>':'')+(x.due?'<span class="gt-nd">'+esc(dueLabel(x))+'</span>':'')+(x.doneAt?'<span class="gt-nd">'+esc(new Date(x.doneAt).getMonth()+1+'/'+new Date(x.doneAt).getDate())+' に完了</span>':'')+'</button>'+
         (S.canWrite?'<button class="gt-del show" data-gtd="'+esc(x.id)+'" aria-label="「'+esc(x.text)+'」を削除">'+GT_TRASH+'</button>':'')+'</div>';
     });
   }
@@ -1588,7 +1592,8 @@ function gtRefresh(){
   var list=document.getElementById('gtList');
   if(!list||(cur()!=='itinerary'&&cur()!=='packing')){soon();return}
   var c=document.getElementById('gtCount');if(c)c.textContent=gtCount();
-  if(S.gtDrag||list.contains(document.activeElement)||sheetRoot.innerHTML){gtWait=true;return}
+  var ae=document.activeElement;
+  if(S.gtDrag||(list.contains(ae)&&/INPUT|TEXTAREA/.test(ae.tagName))||sheetRoot.innerHTML){gtWait=true;return}
   gtWait=false;list.innerHTML=gtListHtml();gtBindList();
 }
 
@@ -1667,7 +1672,8 @@ function gtWhoPop(btn,sel,onChange){
 function gtClosePops(){document.querySelectorAll('.mpop').forEach(function(p){p.remove()});document.querySelectorAll('.gt-pop').forEach(function(p){p.hidden=true})}
 document.addEventListener('click',function(e){if(!e.target.closest||!e.target.closest('.gt-pop'))gtClosePops()});
 function gtBindList(){
-  var dt=document.getElementById('gtDoneT');if(dt)dt.onclick=function(){S.gtOpen=!S.gtOpen;gtRefresh()};
+  var dt=document.getElementById('gtDoneT');if(dt)dt.onclick=function(){if(dt.blur)dt.blur();S.gtOpen=!S.gtOpen;try{localStorage.setItem('gtOpen',S.gtOpen?'1':'')}catch(e){}gtRefresh();if(S.gtOpen)setTimeout(function(){var f=document.querySelector('.gt-row.done');if(f&&f.scrollIntoView)f.scrollIntoView({behavior:'smooth',block:'nearest'})},60)};
+  list.querySelectorAll('[data-gtv]').forEach(function(b){b.onclick=function(){var x=gtItems().filter(function(y){return y.id===b.dataset.gtv})[0];if(x)taskSheet(GTX==='_general'?'_general':(trip()&&trip().id),x)}});
   var list=document.getElementById('gtList');if(!list)return;
   gtDragBind(list);
   list.querySelectorAll('.gt-row[data-gt]').forEach(function(row){
