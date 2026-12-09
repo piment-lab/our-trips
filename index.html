@@ -646,6 +646,8 @@ textarea.gt-t{display:block;resize:none;overflow:hidden;min-height:1.45em;font-f
 .gt-row.done .gt-t{color:#8a97ab;text-decoration:line-through}
 .gt-nd{font-size:12.5px;color:#9aa6b8;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .gt-dh{display:flex;align-items:center;justify-content:space-between;min-height:48px;margin-top:4px;padding:0 16px;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font-size:14px;font-weight:700;cursor:pointer}
+.dayrm{display:block;margin:6px auto 0;min-height:40px;padding:0 16px;border:0;background:none;color:var(--mute);font-size:13px;font-weight:700;cursor:pointer;border-radius:999px}
+.cfm{display:flex;flex-direction:column;gap:12px;padding-bottom:6px}
 .gt-dclose{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;margin:2px 16px 4px;border:0;background:none;color:var(--sub);font-size:13px;font-weight:700;cursor:pointer}
 .gt-open{flex:1;min-width:0;border:0;background:none;padding:10px 0;text-align:left;display:flex;flex-direction:column;gap:2px;cursor:pointer;font:inherit;color:inherit}
 .gt-row.done{animation:gtin .22s ease-out both}
@@ -1434,6 +1436,7 @@ function vItinerary(){
     });
     h+='</div>';
     if(S.canWrite)h+='<button class="btn ghost" data-add="'+di+'"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>'+(di+1)+'日目に予定を追加</button>';
+    if(S.canWrite&&di===days.length-1&&days.length>1)h+='<button type="button" class="dayrm" data-rmday="'+di+'">'+(di+1)+'日目を削除</button>';
     h+='</section>';
   });
   view.innerHTML=h;
@@ -1442,7 +1445,14 @@ function vItinerary(){
   view.querySelectorAll('[data-tab]').forEach(function(b){b.onclick=function(){goSec(+b.dataset.tab)}});
   var ad=view.querySelector('[data-addday]');
   if(ad)ad.onclick=function(){var e=D(t.end||t.start);e.setDate(e.getDate()+1);if(daysOf({start:t.start,end:iso(e)}).length>=60)return;
-    var n=days.length;col_trips().doc(t.id).update({end:iso(e)}).then(function(){toast((n+1)+'日目を追加しました');setTimeout(function(){goSec(n)},300)}).catch(fail)};
+    var n=days.length,oldEnd=t.end||t.start;col_trips().doc(t.id).update({end:iso(e)}).then(function(){snack((n+1)+'日目を追加しました',function(){col_trips().doc(t.id).update({end:oldEnd}).then(function(){toast((n+1)+'日目を取り消しました')}).catch(fail)});setTimeout(function(){goSec(n)},300)}).catch(fail)};
+  var rd=view.querySelector('[data-rmday]');
+  if(rd)rd.onclick=function(){var di=+rd.dataset.rmday,last=days[di],cnt=itemsOn(last).length;
+    if(cnt){toast((di+1)+'日目に予定が'+cnt+'件あります。先に予定を消すか、別の日に移してください');return}
+    openSheet('<div class="cfm"><h2>'+(di+1)+'日目を削除しますか？</h2><p class="note">'+esc(jp(last))+'を旅行の日程から外します。旅行は'+esc(jp(days[di-1]))+'までになります。</p>'+
+      '<button type="button" class="btn warn" id="rd_ok">'+(di+1)+'日目を削除する</button><button type="button" class="btn line" data-close>キャンセル</button></div>',function(){
+      document.getElementById('rd_ok').onclick=function(){var oldEnd=t.end;closeSheet();
+        col_trips().doc(t.id).update({end:days[di-1]}).then(function(){S.dayIdx=Math.min(S.dayIdx||0,di-1);snack((di+1)+'日目を削除しました',function(){col_trips().doc(t.id).update({end:oldEnd}).catch(fail)})}).catch(fail)}})};
   view.querySelectorAll('[data-open]').forEach(function(b){b.onclick=function(){if(justDragged)return;S.open=S.open===b.dataset.open?null:b.dataset.open;render()}});
   if(S.canWrite)view.querySelectorAll('.tlv[data-date]').forEach(function(tl){enableDrag(tl.dataset.date,tl)});
   view.querySelectorAll('[data-edit]').forEach(function(b){b.onclick=function(){var it=S.items.filter(function(x){return x.id===b.dataset.edit})[0];if(it)itemSheet(it,it.date)}});
