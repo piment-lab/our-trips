@@ -699,6 +699,9 @@ textarea.gt-t{display:block;resize:none;overflow:hidden;min-height:1.45em;font-f
 .gt-dh{display:flex;align-items:center;justify-content:space-between;min-height:48px;margin-top:4px;padding:0 16px;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font-size:14px;font-weight:700;cursor:pointer}
 .dayrm{display:block;margin:6px auto 0;min-height:40px;padding:0 16px;border:0;background:none;color:var(--mute);font-size:13px;font-weight:700;cursor:pointer;border-radius:999px}
 .cfm{display:flex;flex-direction:column;gap:12px;padding-bottom:6px}
+.tk-n{min-height:88px;resize:none;line-height:1.55}
+.tk-links{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.tk-links a{display:block;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:#2463b0;font-size:13px;font-weight:600;text-decoration:none;overflow-wrap:anywhere}
 .gt-dclose{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;margin:2px 16px 4px;border:0;background:none;color:var(--sub);font-size:13px;font-weight:700;cursor:pointer}
 .gt-open{flex:1;min-width:0;border:0;background:none;padding:10px 0;text-align:left;display:flex;flex-direction:column;gap:2px;cursor:pointer;font:inherit;color:inherit}
 .gt-row.done{animation:gtin .22s ease-out both}
@@ -2369,7 +2372,7 @@ function bDragBind(list){
 function bRow(tid,x){
   var k=esc(tid)+'|'+esc(x.id);
   return '<div class="gt-row b'+(x.done?' done':'')+'"'+(x.done?'':' data-bk="'+k+'" data-star="'+(x.star?1:0)+'"')+'>'+(S.canWrite&&!x.done?'<button type="button" class="gt-grip" data-bg="'+k+'" aria-label="「'+esc(x.text||'')+'」をドラッグして並べ替え">'+GT_GRIP+'</button>':'')+'<button type="button" class="gt-c'+(x.done?' on':'')+'" data-bc="'+k+'" aria-label="「'+esc(x.text)+'」を'+(x.done?'未完了に戻す':'完了にする')+'"'+(S.canWrite?'':' disabled')+'>'+GT_CIRCLE+'</button>'+
-    '<button type="button" class="b-b" data-be="'+k+'"'+(S.canWrite?'':' disabled')+'><span class="b-t">'+esc(x.text||'')+'</span>'+(x.notes?'<span class="b-n">'+esc(x.notes)+'</span>':'')+
+    '<button type="button" class="b-b" data-be="'+k+'" aria-label="「'+esc(x.text||'')+'」の詳細を見る"><span class="b-t">'+esc(x.text||'')+'</span>'+(x.notes?'<span class="b-n">'+esc(x.notes)+'</span>':'')+
     ((x.due||(x.who||[]).length)?'<span class="b-m">'+(x.due?'<span class="gt-due'+(!x.repeat&&!x.done&&x.due<todayS()?' over':'')+'">'+esc(dueLabel(x))+'</span>':'')+avs(x.who)+'</span>':'')+'</button>'+(x.done?'':'<button type="button" class="pk-star b-st'+(x.star?' on':'')+'" data-bs="'+k+'" aria-pressed="'+!!x.star+'" aria-label="スター"'+(S.canWrite?'':' disabled')+'>'+(x.star?PK_STARF:PK_STAR)+'</button>')+'</div>';
 }
 function bNew(tid){
@@ -2567,10 +2570,12 @@ function findTd(tid,id){return (allTd[tid]||[]).filter(function(x){return x.id==
 function taskSheet(tid,x,date){
   var trs=S.trips.slice().sort(function(a,b){return D(a.start)-D(b.start)});
   var defT=tid||(trip()&&trip().id)||(trs[0]&&trs[0].id),who=((x&&x.who)||[]).slice();
-  var h='<h2>'+(x?'タスクを編集':'タスクを追加')+'</h2>'+
+  var urls=x&&x.notes?(String(x.notes).match(/https?:\/\/[^\s<>"']+/g)||[]):[];
+  var h='<h2>'+(x?'タスクの詳細':'タスクを追加')+'</h2>'+
    '<div class="f"><label for="tk_t">タイトル</label><input class="in" id="tk_t" value="'+esc(x?x.text:'')+'" placeholder="例：レンタカーを予約する"></div>'+
    '<div class="f"><span class="lab">担当</span>'+mpHtml(who)+'</div>'+
-   '<div class="f"><label for="tk_n">詳細</label><textarea class="in" id="tk_n" placeholder="詳細">'+esc(x?x.notes||'':'')+'</textarea></div>'+
+   '<div class="f"><label for="tk_n">詳細</label><textarea class="in tk-n" id="tk_n" placeholder="詳細">'+esc(x?x.notes||'':'')+'</textarea>'+
+     (urls.length?'<div class="tk-links">'+urls.map(function(u){var d=u.replace(/^https?:\/\//,'');return '<a href="'+esc(u)+'" target="_blank" rel="noopener">'+esc(d.length>48?d.slice(0,46)+'…':d)+'</a>'}).join('')+'</div>':'')+'</div>'+
    '<div class="two"><div class="f"><label for="tk_d">日付</label><input class="in" type="date" id="tk_d" value="'+esc(x?x.due||'':date)+'"></div>'+
    '<div class="f"><label for="tk_h">時刻（空欄で終日）</label><input class="in" type="time" id="tk_h" value="'+esc(x?x.dueTime||'':'')+'"></div></div>'+
    '<div class="two"><div class="f"><label for="tk_r">繰り返し</label><select class="in" id="tk_r">'+Object.keys(REPEAT).map(function(k){return '<option value="'+k+'"'+(x&&x.repeat===k?' selected':'')+'>'+REPEAT[k]+'</option>'}).join('')+'</select></div>'+
@@ -2578,7 +2583,7 @@ function taskSheet(tid,x,date){
    (x?'<label class="qchk" for="tk_done" style="align-self:flex-start"><input type="checkbox" id="tk_done"'+(x.done?' checked':'')+'>完了</label>':'')+
    '<div class="acts"><button class="btn line" data-close>閉じる</button><button class="btn" id="tk_s">保存する</button></div>'+
    (x?'<button class="btn warn" id="tk_del">このタスクを削除</button>':'');
-  openSheet(h,function(){
+  openSheet(h,function(){var tn=document.getElementById('tk_n'),grow=function(){tn.style.height='auto';tn.style.height=Math.min(tn.scrollHeight+2,window.innerHeight*.5)+'px'};if(tn){tn.addEventListener('input',grow);setTimeout(grow,0)}
     mpBind(sheetRoot,who);
     document.getElementById('tk_s').onclick=function(){
       var v=document.getElementById('tk_t').value.trim();if(!v){toast('タイトルを入力してください');return}
