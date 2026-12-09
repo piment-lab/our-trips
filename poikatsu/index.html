@@ -389,6 +389,9 @@ html.lockpage main,html.lockpage #view{background:var(--card)}
 .board .bc-c{background:none;padding:0;font-size:13px;color:var(--mute)}
 .board .bc-c em{font-size:13px;color:var(--sub)}
 .btabs .bt-star{padding:0 14px}
+.btabs button.press{background:#eef2f8;border-radius:10px;transition:background-color .3s}
+.btabs button.tshift{transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+.btabs button.tlift{z-index:3;background:var(--card);border-radius:12px;box-shadow:0 8px 20px rgba(18,40,77,.25);outline:2px solid var(--coral);transition:none}
 .btabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1*max(16px,env(safe-area-inset-right,0px))) 0 calc(-1*max(16px,env(safe-area-inset-left,0px)));padding:0 max(12px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line);background:var(--bg)}
 .btabs::-webkit-scrollbar{display:none}
 .btabs button{flex:none;position:relative;display:flex;align-items:center;gap:6px;min-height:48px;padding:0 14px;border:0;background:none;color:var(--sub);font-size:15px;font-weight:600;white-space:nowrap;cursor:pointer}
@@ -2228,6 +2231,7 @@ function vTodo(){
   pkMigrateAll();
   var trs=S.trips.slice().sort(function(a,b){return D(a.start)-D(b.start)});
   var cols=POI?[{id:'_general',name:'ポイ活',sub:'申し込み・条件達成・ポイント受け取りなど'}]:[{id:'_general',name:'全体',sub:'旅行に関係なく、やりたいこと・やるべきこと'}].concat(trs.map(function(t){return {id:t.id,name:t.title,sub:dots(t.start)+(t.end&&t.end!==t.start?' – '+dots(t.end):'')+(t.place?' ・ '+t.place:'')}}));
+  var tOrd=LS('tabOrder',[]);if(tOrd&&tOrd.length)cols.sort(function(a,b){var i=tOrd.indexOf(a.id),j=tOrd.indexOf(b.id);return (i<0?999:i)-(j<0?999:j)});
   var realCols=cols.slice();
   cols=[{id:'_star',name:'スター付き',sub:'すべてのリストのスター付きタスク'}].concat(cols);
   var listOf=function(id){if(id==='_star'){var a=[];realCols.forEach(function(c){(c.id==='_general'?S.gen:(allTd[c.id]||[])).forEach(function(x){if(x.star&&!x.done)a.push(x)})});return a}return id==='_general'?S.gen:(allTd[id]||[])};
@@ -2250,7 +2254,42 @@ function vTodo(){
   if(S.bScroll)bd.scrollLeft=S.bScroll;
   var tabs=[].slice.call(document.querySelectorAll('#btabs [data-bt]')),curK=-1,upd=function(){S.bScroll=bd.scrollLeft;var w=bd.clientWidth||1,k=Math.round(bd.scrollLeft/w);if(k===curK)return;curK=k;S.bCol=cols[k]&&cols[k].id;
       tabs.forEach(function(b,i){var on=i===k;b.classList.toggle('on',on);b.setAttribute('aria-selected',on);if(on){var bx=b.parentNode;bx.scrollTo({left:b.offsetLeft-(bx.clientWidth-b.offsetWidth)/2,behavior:'smooth'})}})};
-  tabs.forEach(function(b){b.onclick=function(){bd.scrollTo({left:(+b.dataset.bt)*bd.clientWidth,behavior:'smooth'})}});
+  tabs.forEach(function(b){b.onclick=function(){if(S.bDrag)return;bd.scrollTo({left:(+b.dataset.bt)*bd.clientWidth,behavior:'smooth'})}});
+  if(S.canWrite)(function(){
+    var strip=document.getElementById('btabs'),mv=tabs.filter(function(b){return !b.classList.contains('bt-star')});if(mv.length<2)return;
+    mv.forEach(function(b){
+      b.addEventListener('contextmenu',function(e){e.preventDefault()});
+      b.addEventListener('pointerdown',function(e){if(e.button>0||S.bDrag)return;var sx=e.clientX,sy=e.clientY,pid=e.pointerId;b.classList.add('press');
+        var cancel=function(){clearTimeout(tm);b.classList.remove('press');document.removeEventListener('pointermove',pre);document.removeEventListener('pointerup',cancel);document.removeEventListener('pointercancel',cancel)};
+        var pre=function(ev){if(ev.pointerId===pid&&Math.hypot(ev.clientX-sx,ev.clientY-sy)>8)cancel()};
+        var tm=setTimeout(function(){cancel();liftTab(b,sx,pid)},LONG);
+        document.addEventListener('pointermove',pre);document.addEventListener('pointerup',cancel);document.addEventListener('pointercancel',cancel)});
+    });
+    function liftTab(b,sx,pid){
+      var from=mv.indexOf(b),rs=mv.map(function(x){return x.getBoundingClientRect()}),W=rs[from].width+4,cx=sx,to=from,raf=0,sl0=strip.scrollLeft;
+      S.bDrag=true;try{if(navigator.vibrate)navigator.vibrate(12)}catch(_){}
+      b.classList.add('tlift');mv.forEach(function(x){if(x!==b)x.classList.add('tshift')});document.body.classList.add('nosel');
+      var lay=function(){var dx=cx-sx+(strip.scrollLeft-sl0);b.style.transform='translateX('+dx+'px) scale(1.06)';
+        var c=rs[from].left+rs[from].width/2+dx;to=from;
+        for(var i=0;i<mv.length;i++){if(i===from)continue;var m=rs[i].left+rs[i].width/2;if(i<from&&c<m){to=i;break}if(i>from&&c>m)to=i}
+        mv.forEach(function(x,i){if(i===from)return;var t=0;if(from<to&&i>from&&i<=to)t=-W;if(to<from&&i>=to&&i<from)t=W;x.style.transform=t?'translateX('+t+'px)':''})};
+      var tick=function(){var r=strip.getBoundingClientRect(),v=0;if(cx>r.right-50)v=Math.min(12,(cx-(r.right-50))/3);else if(cx<r.left+50)v=-Math.min(12,(r.left+50-cx)/3);
+        if(v){var o=strip.scrollLeft;strip.scrollLeft+=v;if(strip.scrollLeft!==o)lay()}raf=requestAnimationFrame(tick)};
+      var move=function(ev){if(ev.pointerId!==pid)return;ev.preventDefault();cx=ev.clientX;lay()};
+      var up=function(ev){if(ev.pointerId!==pid)return;
+        document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',up);
+        cancelAnimationFrame(raf);document.body.classList.remove('nosel');
+        var eat=function(ce){ce.preventDefault();ce.stopPropagation()};document.addEventListener('click',eat,true);setTimeout(function(){document.removeEventListener('click',eat,true)},350);
+        var curId=cols[Math.round(bd.scrollLeft/(bd.clientWidth||1))];curId=curId&&curId.id;
+        setTimeout(function(){S.bDrag=false},0);
+        if(ev.type!=='pointerup'||to===from){mv.forEach(function(x){x.classList.remove('tlift','tshift');x.style.transform=''});return}
+        var ids=realCols.map(function(c){return c.id});ids.splice(to,0,ids.splice(from,1)[0]);LW('tabOrder',ids);
+        var all=['_star'].concat(ids),k=all.indexOf(curId);S.bScroll=(k<0?1:k)*bd.clientWidth;S.bTop={};render();
+      };
+      document.addEventListener('pointermove',move,{passive:false});document.addEventListener('pointerup',up);document.addEventListener('pointercancel',up);
+      lay();raf=requestAnimationFrame(tick);
+    }
+  })();
   var fab=document.getElementById('bfab');if(fab)fab.onclick=function(){var k=Math.round(bd.scrollLeft/(bd.clientWidth||1)),c=cols[k];if(!c)return;if(c.id==='_star'){k=1;c=cols[1];bd.scrollTo({left:bd.clientWidth,behavior:'smooth'})}var l=bd.querySelectorAll('.bc-l')[k];if(l)l.scrollTop=0;bNew(c.id)};
   bd.addEventListener('scroll',upd,{passive:true});upd();
   /* keep each column inside the screen, so its title stays put and only the tasks scroll */
