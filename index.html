@@ -412,6 +412,13 @@ html.lockpage main,html.lockpage #view{background:var(--card)}
 .board .bcol{max-height:var(--bh,calc(100dvh - 230px));padding-top:0}
 .board .bc-h{padding-top:14px}
 html.lockpage,html.lockpage body{overflow:hidden;overscroll-behavior:none;height:100%}
+html.lockpage .app{position:fixed;inset:0;transform:none!important;min-height:0;display:flex;flex-direction:column;padding-bottom:calc(67px + env(safe-area-inset-bottom,0px))}
+html.lockpage header#hdr{flex:none}
+html.lockpage main{flex:1;min-height:0;margin-top:0;border-radius:0;padding-block:0;display:flex;flex-direction:column;background:var(--card)}
+html.lockpage #view{flex:1;min-height:0;display:flex;flex-direction:column}
+html.lockpage .btabs{flex:none}
+html.lockpage .board{flex:1;min-height:0;align-items:stretch}
+html.lockpage .board .bcol{max-height:none;height:100%;min-height:0;padding-bottom:0}
 html.lockpage body{position:fixed;inset:0;width:100%}
 html.lockpage .bc-l{overscroll-behavior:none}
 html.lockpage .board{overscroll-behavior-x:contain}
@@ -2898,7 +2905,7 @@ function render(){
   if(v!=='map'&&v!=='itinerary'&&chart)dropMap();
   VIEWS[v]();
   fab.hidden=true;
-  if(v==='packing'&&S.canWrite)pkFab().hidden=false;
+
   document.querySelectorAll('nav.tabs a').forEach(function(a){if(a.dataset.v===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
 }
 var last=cur();
