@@ -370,6 +370,25 @@ textarea.tt-in{resize:vertical;line-height:1.6;padding-top:0}
 .tt-chip{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 18px;border-radius:999px;border:0;background:var(--soft);color:var(--ink);font-size:15px;cursor:pointer}
 .tt-chip svg{color:var(--sub)}
 .tdpg{display:flex;flex-direction:column;gap:12px;touch-action:pan-y;min-height:50vh;will-change:transform}
+.sky.plain,header.sky.plain{background:var(--card);background-image:none;color:var(--ink);padding-block:14px 6px}
+header.sky.plain::before,header.sky.plain::after{display:none}
+.plain .apph{justify-content:center!important;align-items:center!important;position:relative}
+.plain .apph-t{align-items:center}
+.plain .apph-e{display:none}
+.plain .apph h1{font-size:26px;font-weight:500;letter-spacing:.02em}
+.plain .apph-b{position:absolute;right:0;top:50%;margin-top:-22px}
+html.lockpage body,html.lockpage body::before{background:var(--card)}
+html.lockpage main,html.lockpage #view{background:var(--card)}
+.gt-row.b .b-st{flex:none;align-self:flex-start;margin-top:2px;color:#9aa6b8}
+.gt-row.b .b-st.on{color:#2463b0}
+.board .gt-row.b{padding-top:6px;padding-bottom:6px}
+.board .b-t{font-size:16px}
+.board .bc-h{display:flex;align-items:center;justify-content:space-between;padding:16px 18px 8px}
+.board .bc-h b{font-size:21px;font-weight:500}
+.board .bc-h small{display:none}
+.board .bc-c{background:none;padding:0;font-size:13px;color:var(--mute)}
+.board .bc-c em{font-size:13px;color:var(--sub)}
+.btabs .bt-star{padding:0 14px}
 .btabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1*max(16px,env(safe-area-inset-right,0px))) 0 calc(-1*max(16px,env(safe-area-inset-left,0px)));padding:0 max(12px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line);background:var(--bg)}
 .btabs::-webkit-scrollbar{display:none}
 .btabs button{flex:none;position:relative;display:flex;align-items:center;gap:6px;min-height:48px;padding:0 14px;border:0;background:none;color:var(--sub);font-size:15px;font-weight:600;white-space:nowrap;cursor:pointer}
@@ -2201,16 +2220,20 @@ function vTodo(){
   pkMigrateAll();
   var trs=S.trips.slice().sort(function(a,b){return D(a.start)-D(b.start)});
   var cols=POI?[{id:'_general',name:'ポイ活',sub:'申し込み・条件達成・ポイント受け取りなど'}]:[{id:'_general',name:'全体',sub:'旅行に関係なく、やりたいこと・やるべきこと'}].concat(trs.map(function(t){return {id:t.id,name:t.title,sub:dots(t.start)+(t.end&&t.end!==t.start?' – '+dots(t.end):'')+(t.place?' ・ '+t.place:'')}}));
-  var listOf=function(id){return id==='_general'?S.gen:(allTd[id]||[])};
+  var realCols=cols.slice();
+  cols=[{id:'_star',name:'スター付き',sub:'すべてのリストのスター付きタスク'}].concat(cols);
+  var listOf=function(id){if(id==='_star'){var a=[];realCols.forEach(function(c){(c.id==='_general'?S.gen:(allTd[c.id]||[])).forEach(function(x){if(x.star&&!x.done)a.push(x)})});return a}return id==='_general'?S.gen:(allTd[id]||[])};
+  var srcOf=function(x){for(var i=0;i<realCols.length;i++){var c=realCols[i];if((c.id==='_general'?S.gen:(allTd[c.id]||[])).indexOf(x)>=0)return c.id}return '_general'};
   var h='<div class="btabs" id="btabs" role="tablist" aria-label="リスト">'+cols.map(function(c,i){var l=listOf(c.id),n=l.filter(function(x){return !x.done}).length;
-      return '<button type="button" role="tab" data-bt="'+i+'"'+(i===0?' class="on"':'')+'>'+esc(c.name)+(n?'<em>'+n+'</em>':'')+'</button>'}).join('')+'</div>'+
+      if(c.id==='_star')return '<button type="button" role="tab" class="bt-star" data-bt="0" aria-label="スター付き">'+PK_STARF+'</button>';
+      return '<button type="button" role="tab" data-bt="'+i+'">'+esc(c.name)+(n?'<em>'+n+'</em>':'')+'</button>'}).join('')+'</div>'+
     '<div class="board" id="board">'+cols.map(function(c){
     var l=listOf(c.id),open=l.filter(function(x){return !x.done}).sort(function(a,b){return (b.star?1:0)-(a.star?1:0)||(a.order||0)-(b.order||0)}),done=l.filter(function(x){return x.done});
     var r='<section class="bcol" data-col="'+esc(c.id)+'" aria-label="'+esc(c.name)+'"><header class="bc-h"><b>'+esc(c.name)+'</b>'+(l.length?'<span class="bc-c" aria-label="全'+l.length+'件中、未完了'+open.length+'件">未完了 <em>'+open.length+'</em> / '+l.length+'件</span>':'')+'<small>'+esc(c.sub)+'</small></header>';
     if(S.canWrite)r+='<button type="button" class="gt-add" data-badd="'+esc(c.id)+'"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 11.5V12a8 8 0 1 1-4.7-7.3"/><path d="M8.5 11.5l3 3 8-8"/><path d="M19 15v6M16 18h6"/></svg>タスクを追加</button><div class="bc-new" data-bnew="'+esc(c.id)+'"></div>';
     r+='<div class="bc-l">';
     if(!open.length)r+='<p class="note bc-e">'+(done.length?'すべて完了しました。':'まだありません。')+'</p>';
-    open.forEach(function(x){r+=bRow(c.id,x)});
+    open.forEach(function(x){r+=bRow(c.id==='_star'?srcOf(x):c.id,x)});
     if(done.length){var op=S.bOpen&&S.bOpen[c.id];r+='<button type="button" class="gt-dh" data-bdone="'+esc(c.id)+'" aria-expanded="'+!!op+'"><span>完了済み（'+done.length+'）</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>';
       if(op)done.forEach(function(x){r+=bRow(c.id,x)})}
     return r+'</div></section>'}).join('')+'</div>'+(S.canWrite?'<button type="button" class="bfab" id="bfab" aria-label="タスクを追加"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>':'');
@@ -2220,12 +2243,12 @@ function vTodo(){
   var tabs=[].slice.call(document.querySelectorAll('#btabs [data-bt]')),curK=-1,upd=function(){S.bScroll=bd.scrollLeft;var w=bd.clientWidth||1,k=Math.round(bd.scrollLeft/w);if(k===curK)return;curK=k;S.bCol=cols[k]&&cols[k].id;
       tabs.forEach(function(b,i){var on=i===k;b.classList.toggle('on',on);b.setAttribute('aria-selected',on);if(on){var bx=b.parentNode;bx.scrollTo({left:b.offsetLeft-(bx.clientWidth-b.offsetWidth)/2,behavior:'smooth'})}})};
   tabs.forEach(function(b){b.onclick=function(){bd.scrollTo({left:(+b.dataset.bt)*bd.clientWidth,behavior:'smooth'})}});
-  var fab=document.getElementById('bfab');if(fab)fab.onclick=function(){var k=Math.round(bd.scrollLeft/(bd.clientWidth||1)),c=cols[k];if(!c)return;var l=bd.querySelectorAll('.bc-l')[k];if(l)l.scrollTop=0;bNew(c.id)};
+  var fab=document.getElementById('bfab');if(fab)fab.onclick=function(){var k=Math.round(bd.scrollLeft/(bd.clientWidth||1)),c=cols[k];if(!c)return;if(c.id==='_star'){k=1;c=cols[1];bd.scrollTo({left:bd.clientWidth,behavior:'smooth'})}var l=bd.querySelectorAll('.bc-l')[k];if(l)l.scrollTop=0;bNew(c.id)};
   bd.addEventListener('scroll',upd,{passive:true});upd();
   /* keep each column inside the screen, so its title stays put and only the tasks scroll */
   var fitB=function(){if(!document.body.contains(bd))return window.removeEventListener('resize',fitB);var nav=document.querySelector('nav.tabs'),nb=nav?nav.getBoundingClientRect().height:72;
     var top=bd.getBoundingClientRect().top+window.scrollY,hgt=Math.max(260,window.innerHeight-top-nb-28);bd.style.setProperty('--bh',hgt+'px')};
-  fitB();window.addEventListener('resize',fitB);if(S.bScroll)bd.scrollLeft=S.bScroll;upd();
+  fitB();window.addEventListener('resize',fitB);bd.scrollLeft=S.bScroll!=null?S.bScroll:bd.clientWidth;upd();
   /* keep each list's scroll position when the screen is redrawn (opening 完了済み, checking a task, updates from the other phone) */
   S.bTop=S.bTop||{};
   bd.querySelectorAll('.bc-l').forEach(function(l){var c=l.closest('.bcol'),id=c.dataset.col,f=function(){c.classList.toggle('scrolled',l.scrollTop>4);S.bTop[id]=l.scrollTop};
@@ -2239,7 +2262,9 @@ function vTodo(){
   bd.querySelectorAll('[data-bdone]').forEach(function(b){b.onclick=function(){var id=b.dataset.bdone;S.bOpen=S.bOpen||{};S.bOpen[id]=!S.bOpen[id];if(b.blur)b.blur();render();
     var nb=document.querySelector('[data-bdone="'+id+'"]');if(nb&&S.bOpen[id]){var l=nb.closest('.bc-l'),r=nb.getBoundingClientRect(),lr=l.getBoundingClientRect();if(r.top>lr.bottom-120)l.scrollTo({top:l.scrollTop+(r.top-lr.bottom)+200,behavior:'smooth'})}}});
   bd.querySelectorAll('[data-badd]').forEach(function(b){b.onclick=function(){bNew(b.dataset.badd)}});
-  if(S.canWrite)bd.querySelectorAll('.bc-l').forEach(bDragBind);
+  bd.querySelectorAll('[data-bs]').forEach(function(b){b.addEventListener('pointerdown',function(e){e.stopPropagation()});b.onclick=function(e){e.stopPropagation();var p=b.dataset.bs.split('|'),x=findTd(p[0],p[1])||(p[0]==='_general'?S.gen.filter(function(y){return y.id===p[1]})[0]:null);if(!x)return;
+    b.classList.toggle('on');S.db.doc(tdPath(p[0])+'/'+p[1]).update({star:!x.star}).catch(fail)}});
+  if(S.canWrite)bd.querySelectorAll('.bc-l').forEach(function(l){if(l.closest('[data-col="_star"]'))return;bDragBind(l)});
 }
 /* やることリスト：0.5秒長押しでつかんで上下に並べ替え */
 function bDragBind(list){
@@ -2297,8 +2322,8 @@ function bDragBind(list){
 function bRow(tid,x){
   var k=esc(tid)+'|'+esc(x.id);
   return '<div class="gt-row b'+(x.done?' done':'')+'"'+(x.done?'':' data-bk="'+k+'" data-star="'+(x.star?1:0)+'"')+'>'+(S.canWrite&&!x.done?'<button type="button" class="gt-grip" data-bg="'+k+'" aria-label="「'+esc(x.text||'')+'」をドラッグして並べ替え">'+GT_GRIP+'</button>':'')+'<button type="button" class="gt-c'+(x.done?' on':'')+'" data-bc="'+k+'" aria-label="「'+esc(x.text)+'」を'+(x.done?'未完了に戻す':'完了にする')+'"'+(S.canWrite?'':' disabled')+'>'+GT_CIRCLE+'</button>'+
-    '<button type="button" class="b-b" data-be="'+k+'"'+(S.canWrite?'':' disabled')+'><span class="b-t">'+esc(x.text||'')+(x.star?' <span class="b-star" aria-label="スター">★</span>':'')+'</span>'+(x.notes?'<span class="b-n">'+esc(x.notes)+'</span>':'')+
-    ((x.due||(x.who||[]).length)?'<span class="b-m">'+(x.due?'<span class="gt-due'+(!x.repeat&&!x.done&&x.due<todayS()?' over':'')+'">'+esc(dueLabel(x))+'</span>':'')+avs(x.who)+'</span>':'')+'</button></div>';
+    '<button type="button" class="b-b" data-be="'+k+'"'+(S.canWrite?'':' disabled')+'><span class="b-t">'+esc(x.text||'')+'</span>'+(x.notes?'<span class="b-n">'+esc(x.notes)+'</span>':'')+
+    ((x.due||(x.who||[]).length)?'<span class="b-m">'+(x.due?'<span class="gt-due'+(!x.repeat&&!x.done&&x.due<todayS()?' over':'')+'">'+esc(dueLabel(x))+'</span>':'')+avs(x.who)+'</span>':'')+'</button>'+(x.done?'':'<button type="button" class="pk-star b-st'+(x.star?' on':'')+'" data-bs="'+k+'" aria-pressed="'+!!x.star+'" aria-label="スター"'+(S.canWrite?'':' disabled')+'>'+(x.star?PK_STARF:PK_STAR)+'</button>')+'</div>';
 }
 function bNew(tid){
   var box=document.querySelector('[data-bnew="'+tid+'"]');if(!box)return;var ex=box.querySelector('input');if(ex){ex.focus();return}
@@ -2869,7 +2894,7 @@ function render(){
   if(S.status==='loading'&&!S.trips.length){view.innerHTML='<div class="card empty"><p class="note">旅行データを読み込んでいます…</p></div>';return}
   if(S.status==='slow'&&!S.trips.length){headApp('Durip');view.innerHTML='<div class="card empty"><strong>まだデータに届いていません</strong><p class="note">通信状況を確認して、少しお待ちください。</p></div>';return}
   if(!POI&&v!=='home'&&v!=='calendar'&&!trip()){if(S.trips.length){selectTrip(S.trips[0].id)}else{v='home'}}
-  document.documentElement.classList.toggle('lockpage',v==='packing'); /* to-do board: the page itself stays still, only the lists scroll */
+  document.documentElement.classList.toggle('lockpage',v==='packing');hdr.classList.toggle('plain',v==='packing'); /* to-do board: the page itself stays still, only the lists scroll */
   if(v!=='map'&&v!=='itinerary'&&chart)dropMap();
   VIEWS[v]();
   fab.hidden=true;
@@ -2883,7 +2908,6 @@ function tabAnim(from,to){
   var dir=TAB_ORDER.indexOf(to)>TAB_ORDER.indexOf(from)?1:-1;
   var a=document.querySelector('nav.tabs a[data-v="'+to+'"]');if(a){a.classList.remove('pop');void a.offsetWidth;a.classList.add('pop')}
   if(view.animate)view.animate([{opacity:0,transform:'translateX('+(dir*24)+'px)'},{opacity:1,transform:'none'}],{duration:200,easing:'cubic-bezier(.2,.8,.2,1)'});
-  if(hdr.animate)hdr.animate([{opacity:.4},{opacity:1}],{duration:160,easing:'ease-out'});
 }
 window.addEventListener('hashchange',function(){if(sheetRoot.innerHTML)closeSheet();var from=last,moved=cur()!==last;if(moved){last=cur();window.scrollTo(0,0)}render();if(moved)tabAnim(from,last)});
 
