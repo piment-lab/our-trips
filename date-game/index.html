@@ -314,7 +314,7 @@ const DEF={names:['まさと','しずか'],target:5,match:'m0',hist:[],used:[],u
 let capId='';
 /* 2台の通信：公開の中継サーバーを通るが、中身はリンクの鍵で暗号化して送る。
    データは2人のスマホにだけ保存し、つながるたびに新しい方へそろえる。 */
-const BROKERS=window.__brokers||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const BROKERS=window.__brokers||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt','wss://test.mosquitto.org:8081/mqtt'];
 const NET={docs:{},peer:0,peerSeat:null,got:false,on:0};
 const b64=b=>btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
 const newer=(a,b)=>!b||a.ts>b.ts||(a.ts===b.ts&&a.dv>b.dv);
