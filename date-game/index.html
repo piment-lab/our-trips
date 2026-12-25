@@ -320,39 +320,54 @@ const b64=b=>btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_
 const newer=(a,b)=>!b||a.ts>b.ts||(a.ts===b.ts&&a.dv>b.dv);
 const online=()=>Date.now()-NET.peer<26000;
 let room='',topic='',key=null,links=[],sent={},parts={},heard=new Set;
-const saveNet=()=>{if(!ls.set('net-'+topic,NET.docs))toast('この端末の保存がいっぱいです。写真を減らしてね')};
+/* 保存はIndexedDB（写真100枚ぶん入る） */
+let idb=null,full=false;
+const openIdb=()=>new Promise(ok=>{try{const q=indexedDB.open('xmas-date',1);q.onupgradeneeded=()=>q.result.createObjectStore('docs');q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null);setTimeout(()=>ok(null),4000)}catch{ok(null)}});
+function saveNet(p){const bad=()=>{if(!full){full=true;toast('この端末に保存しきれませんでした。空き容量を確認してね')}};if(!idb)return bad();
+  try{const t=idb.transaction('docs','readwrite');t.objectStore('docs').put(NET.docs[p],topic+'|'+p);t.onerror=t.onabort=bad}catch{bad()}}
+const loadNet=()=>new Promise(ok=>{if(!idb)return ok({});const o={},c=idb.transaction('docs').objectStore('docs').openCursor(IDBKeyRange.bound(topic+'|',topic+'|\uffff'));
+  c.onsuccess=()=>{const r=c.result;if(!r)return ok(o);o[r.key.slice(topic.length+1)]=r.value;r.continue()};c.onerror=()=>ok(o)});
+const isPh=p=>p.startsWith('photos/');
+let later;const spreadSoon=()=>{later=later||setTimeout(()=>{later=0;spread()},500)};
+/* 写真は1枚ずつ、相手の声が届いた中継だけに送る。いま出ている写真を優先 */
+const queue=new Set;let pumping=false;
+async function pump(){if(pumping)return;pumping=true;
+  while(queue.size&&online()){const now='photos/'+(NET.docs['game/main']?.d?.round?.p||''),p=queue.has(now)?now:queue.values().next().value;queue.delete(p);const x=NET.docs[p];if(!x)continue;
+    await emit({t:'doc',p,...x},NET.via?.connected?[NET.via]:null);sent[p+x.ts]=Date.now();spreadSoon()}
+  pumping=false}
 function spread(){D={game:{},photos:{},customs:{}};for(const [p,x] of Object.entries(NET.docs)){const [c,i]=p.split('/');if(x.d&&D[c])D[c][i]=x.d}render()}
-async function emit(o){const iv=crypto.getRandomValues(new Uint8Array(12)),raw=new TextEncoder().encode(JSON.stringify({...o,dev}));
+async function emit(o,only){const iv=crypto.getRandomValues(new Uint8Array(12)),raw=new TextEncoder().encode(JSON.stringify({...o,dev}));
   const body=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,raw)),all=new Uint8Array(12+body.length);all.set(iv);all.set(body,12);
   const id=crypto.getRandomValues(new Uint8Array(8)),S=30000,n=Math.ceil(all.length/S);
   for(let i=0;i<n;i++){const f=new Uint8Array(12+Math.min(S,all.length-i*S));f.set(id);f[8]=i>>8;f[9]=i&255;f[10]=n>>8;f[11]=n&255;f.set(all.subarray(i*S,(i+1)*S),12);
-    links.forEach(l=>l.connected&&l.publish(topic,f));if(n>4)await new Promise(r=>setTimeout(r,60))}}
-async function hear(f){if(f.length<25)return;const id=b64(f.subarray(0,8));if(heard.has(id))return;
+    await Promise.race([Promise.all((only||links).filter(l=>l.connected).map(l=>new Promise(r=>l.publish(topic,f,r)))),new Promise(r=>setTimeout(r,n>1?8000:50))]);if(n>1)await new Promise(r=>setTimeout(r,60))}}
+async function hear(f,via){if(f.length<25)return;const id=b64(f.subarray(0,8));if(heard.has(id))return;
   const i=f[8]<<8|f[9],n=f[10]<<8|f[11];if(n>200||i>=n)return;const p=parts[id]=parts[id]||{a:[],c:0};if(p.a[i])return;p.a[i]=f.slice(12);if(++p.c<n)return;
   delete parts[id];heard.add(id);if(heard.size>800)heard=new Set([...heard].slice(-300));
   const k=Object.keys(parts);if(k.length>40)delete parts[k[0]];
   const all=new Uint8Array(p.a.reduce((s,x)=>s+x.length,0));let o=0;for(const x of p.a){all.set(x,o);o+=x.length}
   let m;try{m=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:all.subarray(0,12)},key,all.subarray(12))))}catch{return}
-  if(m.dev===dev)return;const was=online();NET.peer=Date.now();
-  if(m.t==='doc'){const x={ts:m.ts,dv:m.dv,d:m.d};if(newer(x,NET.docs[m.p])){NET.docs[m.p]=x;saveNet();spread()}}
+  if(m.dev===dev)return;const was=online();NET.peer=Date.now();NET.via=via;
+  if(m.t==='doc'){const x={ts:m.ts,dv:m.dv,d:m.d};if(newer(x,NET.docs[m.p])){NET.docs[m.p]=x;saveNet(m.p);if(isPh(m.p)){if(NET.lack)NET.lack--;spreadSoon()}else spread()}}
   if(m.t==='hi'){NET.peerSeat=m.seat;
     for(const [q,x] of Object.entries(NET.docs)){const h=m.have[q];if(!h||newer(x,{ts:h[0],dv:h[1]}))sendDoc(q,!was)}
-    const lack=Object.entries(m.have).some(([q,h])=>newer({ts:h[0],dv:h[1]},NET.docs[q]));
-    if((lack||!was)&&!m.re)hi(true);
+    const miss=Object.entries(m.have).filter(([q,h])=>newer({ts:h[0],dv:h[1]},NET.docs[q])),lack=miss.some(([q])=>!isPh(q));NET.lack=miss.filter(([q])=>isPh(q)).length;pump();
+    if((miss.length||!was)&&!m.re)hi(true);
     if(!lack&&(m.own||Object.keys(m.have).length)&&mode==='load'){NET.got=true;ls.set('ok-'+topic,1);mode='sync'}render()}
 }
-function sendDoc(p,force){const x=NET.docs[p],k=p+x.ts;if(!force&&Date.now()-(sent[k]||0)<9000)return;sent[k]=Date.now();return emit({t:'doc',p,...x})}
+function sendDoc(p,force){const x=NET.docs[p],k=p+x.ts;if(isPh(p)&&x.d){if(!queue.has(p)&&Date.now()-(sent[k]||0)>25000)queue.add(p);return pump()}
+  if(!force&&Date.now()-(sent[k]||0)<9000)return;sent[k]=Date.now();return emit({t:'doc',p,...x})}
 const hi=re=>emit({t:'hi',re:!!re,seat,own:!!ls.get('ok-'+topic),have:Object.fromEntries(Object.entries(NET.docs).map(([p,x])=>[p,[x.ts,x.dv]]))});
-function netPut(p,d){NET.docs[p]={ts:Math.max(Date.now(),(NET.docs[p]?.ts||0)+1),dv:dev,d};saveNet();spread();sendDoc(p,true);return Promise.resolve()}
+function netPut(p,d){NET.docs[p]={ts:Math.max(Date.now(),(NET.docs[p]?.ts||0)+1),dv:dev,d};saveNet(p);spread();sendDoc(p,true);return Promise.resolve()}
 const link=()=>location.href.split('#')[0]+'#'+room;
 async function netBoot(){
   const h=location.hash.slice(1);room=/^[\w-]{22}$/.test(h)?h:ls.get('room');const made=!room;if(made)room=b64(crypto.getRandomValues(new Uint8Array(16)));
   ls.set('room',room);history.replaceState(null,'','#'+room);
   const hash=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(room+s)));
   topic='xdg/'+b64((await hash('topic')).subarray(0,15));key=await crypto.subtle.importKey('raw',await hash('key'),'AES-GCM',false,['encrypt','decrypt']);
-  if(made)ls.set('ok-'+topic,1);NET.docs=ls.get('net-'+topic)||{};mode=ls.get('ok-'+topic)?'sync':'load';spread();
+  if(made)ls.set('ok-'+topic,1);idb=await openIdb();NET.docs=await loadNet();const old=ls.get('net-'+topic);if(old){for(const [p,x] of Object.entries(old))if(newer(x,NET.docs[p])){NET.docs[p]=x;saveNet(p)}if(idb)try{localStorage.removeItem('xd-net-'+topic)}catch{}}navigator.storage?.persist?.().catch(()=>{});mode=ls.get('ok-'+topic)?'sync':'load';spread();
   links=BROKERS.map(u=>{const c=mqtt.connect(u,{clientId:'x'+uid(),reconnectPeriod:2500,connectTimeout:9000,keepalive:30});
-    c.on('connect',()=>c.subscribe(topic,()=>{render();hi()}));c.on('close',()=>render());c.on('error',()=>{});c.on('message',(t,b)=>hear(new Uint8Array(b)));return c});
+    c.on('connect',()=>c.subscribe(topic,()=>{render();hi()}));c.on('close',()=>render());c.on('error',()=>{});c.on('message',(t,b)=>hear(new Uint8Array(b),c));return c});
   setInterval(()=>{if(!document.hidden)hi();render()},8000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){links.forEach(c=>c.connected||c.reconnect());hi()}});
   addEventListener('hashchange',()=>{if(location.hash.slice(1)!==room)location.reload()});
@@ -384,7 +399,7 @@ function stat(g){const h=g.hist.filter(x=>x.m===g.match),s=[0,0];let st=0,who=-1
   return{s,st,who,champ:s[0]>=g.target?0:s[1]>=g.target?1:-1}}
 const photos=()=>Object.entries(D.photos).map(([id,p])=>({id,...p})).sort((a,b)=>a.at-b.at);
 const customs=()=>Object.entries(D.customs).map(([id,p])=>({id,...p})).sort((a,b)=>a.at-b.at);
-const src=p=>p.data||'/_blob/'+encodeURIComponent(p.asset);
+const urls=new Map;function src(p){const k=p.at+'-'+p.data.length;if(!urls.has(k)){const b=atob(p.data.split(',')[1]),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);urls.set(k,URL.createObjectURL(new Blob([u],{type:'image/jpeg'})))}return urls.get(k)}
 /* 引く */
 function drawQ(g,ban){const all=[...P.flatMap((l,c)=>l.map((t,i)=>({id:c+'-'+i,t,c}))),...customs().map(x=>({id:x.id,t:x.t,c:3}))];
   const cs=[0,1,2,3].filter(c=>!ban.includes(c)&&all.some(q=>q.c===c)),c=rnd(cs);let l=all.filter(q=>q.c===c&&!g.used.includes(q.id));
@@ -421,7 +436,7 @@ function score(g){const x=stat(g),s=x.s,n=g.hist.filter(h=>h.m===g.match).length
   const one=i=>`<div class="side"><span class="side-name">${s[i]>s[1-i]?`<span style="color:var(--gold)">${icon('crown',14)}</span>`:''}<span class="nm">${esc(g.names[i])}</span>${me===i?'<span class="you-badge">あなた</span>':''}</span><span class="score-num font-display">${s[i]}</span><span class="pips" aria-hidden="true">${Array.from({length:g.target},(_,k)=>`<span class="pip${k<s[i]?' on':''}"></span>`).join('')}</span><span class="side-note">${s[i]===g.target-1?'<span class="matchpoint">王手！</span>':''}${x.st>1&&x.who===i?`<span class="streak">${icon('flame',12)}${x.st}連勝中</span>`:''}</span></div>`;
   return`<div class="scoreboard">${one(0)}<div class="mid"><span class="round font-display">${x.champ>=0?'決着':n?`第${n}問`:'対決'}</span><span class="target">${g.target}点先取</span></div>${one(1)}</div>`}
 function pic(g,r,stamp){const p=D.photos[r.p],ro=mode==='watch';
-  const im=p?`<img class="photo" id="ph" src="${esc(src(p))}" alt="${esc(p.cap||'デートの写真')}">`:`<button type="button" class="photo-empty" data-a="addp" ${ro?'disabled':''}>${icon('camera',26)}<span style="font-size:.875rem;font-weight:700">二人の写真を入れてね</span><span style="font-size:.75rem">${busy||'タップでその場で追加。入れた写真がここに出るよ'}</span></button>`;
+  const im=p?`<img class="photo" id="ph" src="${esc(src(p))}" alt="${esc(p.cap||'デートの写真')}">`:`<button type="button" class="photo-empty" data-a="addp" ${ro?'disabled':''}>${icon('camera',26)}<span style="font-size:.875rem;font-weight:700">${r.p&&NET.docs['photos/'+r.p]?.d!==null?'写真を受け取っているよ…':'二人の写真を入れてね'}</span><span style="font-size:.75rem">${busy||'タップでその場で追加。入れた写真がここに出るよ'}</span></button>`;
   const st=stamp==null?'':`<span class="stamp font-display" style="color:${stamp<2?'#c0392b':'#8a7c5c'};border-color:currentColor">${stamp<2?esc(g.names[stamp])+' +1':'引き分け'}</span>`;
   return`<figure class="polaroid">${im}${st}<figcaption class="font-display">${esc(p?p.cap||'この日のこと、覚えてる？':'お題だけで勝負！')}</figcaption></figure>`}
 const ques=(r,more='')=>`<div class="prompt-card"><p class="label"><span class="t">お題</span><span id="bd">${badge(r.q.c)}</span></p><p class="q font-display" id="qt">${esc(r.q.t)}</p>${more}</div>`;
@@ -435,9 +450,9 @@ function seats(g){const card=n=>btn('seat',`<span class="nm font-display">${esc(
 function view(){
   const g=G(),ro=mode==='watch',local=mode==='local',s=ro?3:local?2:seat,l=photos();
   if(mode==='load')return['load',box(`<p class="font-display">相手とつないでいるよ…</p>${late?`<p class="hint">相手にもこのページを開いてもらってね。<br>両方が開くとつながるよ。</p>${btn('local','この1台だけで遊ぶ','secondary')}`:''}`)];
-  if(tab==='album')return['album',`<div class="tab-head"><h2 class="font-display">デート写真</h2><span class="count">${l.length}/10枚</span></div><p class="tab-desc">この一年の写真をまとめて追加してね。全部出るまで同じ写真は出ないよ。</p>
-    <div class="scroll">${l.length?`<ul class="photo-grid">${l.map(p=>`<li><img src="${esc(src(p))}" alt="${esc(p.cap||'デートの写真')}">${ro?'':`<div class="photo-tools">${btn('capo',icon('pencil',14),'',p.id,'aria-label="いつ・どこを書く"')}${btn('delp',icon('trash',14),'',p.id,'aria-label="写真を削除"')}</div>`}${p.cap?`<p class="photo-caption">${esc(p.cap)}</p>`:''}${capId===p.id?`<div class="photo-overlay"><label for="c-${p.id}">いつ・どこ？</label><input id="c-${p.id}" value="${esc(p.cap)}" maxlength="40" placeholder="夏の海" style="font-size:16px"><div class="row">${btn('caps','保存','save',p.id)}${btn('capx','✕','cancel','','aria-label="やめる"')}</div></div>`:''}</li>`).join('')}</ul>`:`<div class="empty-box">${icon('images',40)}<p>まだ写真がないよ。<br>追加するとゲーム画面にランダムで表示される。</p></div>`}</div>
-    ${ro?'':`<div class="actions">${btn('addp',icon('imagePlus',20)+(busy||'写真を追加する'),'primary small','',busy||l.length>9?'disabled':'')}</div>`}`];
+  if(tab==='album')return['album',`<div class="tab-head"><h2 class="font-display">デート写真</h2><span class="count">${l.length}/100枚</span></div><p class="tab-desc">この一年の写真をまとめて追加してね。${NET.lack?`相手の写真を受け取り中（あと${NET.lack}枚）`:queue.size?`相手に写真を送っています（あと${queue.size}枚）`:'全部出るまで同じ写真は出ないよ。'}</p>
+    <div class="scroll">${l.length?`<ul class="photo-grid">${l.map(p=>`<li><img loading="lazy" decoding="async" src="${esc(src(p))}" alt="${esc(p.cap||'デートの写真')}">${ro?'':`<div class="photo-tools">${btn('capo',icon('pencil',14),'',p.id,'aria-label="いつ・どこを書く"')}${btn('delp',icon('trash',14),'',p.id,'aria-label="写真を削除"')}</div>`}${p.cap?`<p class="photo-caption">${esc(p.cap)}</p>`:''}${capId===p.id?`<div class="photo-overlay"><label for="c-${p.id}">いつ・どこ？</label><input id="c-${p.id}" value="${esc(p.cap)}" maxlength="40" placeholder="夏の海" style="font-size:16px"><div class="row">${btn('caps','保存','save',p.id)}${btn('capx','✕','cancel','','aria-label="やめる"')}</div></div>`:''}</li>`).join('')}</ul>`:`<div class="empty-box">${icon('images',40)}<p>まだ写真がないよ。<br>追加するとゲーム画面にランダムで表示される。</p></div>`}</div>
+    ${ro?'':`<div class="actions">${btn('addp',icon('imagePlus',20)+(busy||'写真を追加する'),'primary small','',busy||l.length>99?'disabled':'')}</div>`}`];
   if(tab==='odai'){const cu=customs(),n=i=>i<0?100+cu.length:i===3?cu.length:P[i].length,b=P.flatMap((x,c)=>x.map(t=>({t,c}))).filter(q=>filter<0||q.c===filter);
     return['odai',`<div class="tab-head"><h2 class="font-display">お題</h2><span class="count">全${100+cu.length}問</span></div><p class="tab-desc" style="padding-bottom:.5rem">同じ系統は続けて出ないよ。全部出るまで同じお題は繰り返さない。</p>
     <div class="filters">${['全部',...CATS].map((c,i)=>btn('flt',`${c} ${n(i-1)}`,'',i-1,`aria-pressed="${filter===i-1}"`)).join('')}</div>
@@ -446,13 +461,13 @@ function view(){
   if(tab==='log'){const x=stat(g),h=[...g.hist].reverse(),can=g.hist.at(-1)?.m===g.match,w=x.s[0]===x.s[1]?-1:x.s[0]>x.s[1]?0:1;
     return['log',`<div class="tab-head" style="padding-bottom:.25rem"><h2 class="font-display">記録</h2></div>${score(g)}${w<0?'':`<p class="lead-line">${icon('trophy',15)}${x.champ>=0?esc(g.names[w])+'の優勝！':'今のところ'+esc(g.names[w])+'がリード中'}</p>`}
     <div class="scroll" style="padding:.75rem 0">${ro?'':`<div class="names-form"><p>二人の名前</p><div class="row"><input id="n0" maxlength="10" aria-label="一人目の名前" value="${esc(g.names[0])}"><span class="vs-txt">vs</span><input id="n1" maxlength="10" aria-label="二人目の名前" value="${esc(g.names[1])}">${btn('names','保存')}</div></div>`}
-    <h3 class="list-head" style="padding-top:1rem">これまでの勝負</h3>${h.length?`<ul class="history-list">${h.map((r,i)=>`<li>${D.photos[r.p]?`<img class="thumb" src="${esc(src(D.photos[r.p]))}" alt="">`:`<span class="thumb-empty">${icon('camera',18)}</span>`}<span class="body"><span class="q" style="white-space:normal">${esc(r.q)}</span><span class="meta">${CATS[r.c]}・${r.w===2&&r.how==='投票'?'二人とも引き分けに投票':esc(r.how)+'で決定'}</span><span class="ans">${[0,1].map(n=>`${esc(g.names[n])}「${esc(r.a[n]||'（口頭）')}」`).join('<br>')}</span></span><span class="winner-chip${r.w===2?' draw':''}">${esc(wn(g,r.w))}</span></li>`).join('')}</ul>`:'<p class="tab-desc">まだ勝負の記録がないよ。</p>'}</div>
+    <h3 class="list-head" style="padding-top:1rem">これまでの勝負</h3>${h.length?`<ul class="history-list">${h.map((r,i)=>`<li>${D.photos[r.p]?`<img loading="lazy" class="thumb" src="${esc(src(D.photos[r.p]))}" alt="">`:`<span class="thumb-empty">${icon('camera',18)}</span>`}<span class="body"><span class="q" style="white-space:normal">${esc(r.q)}</span><span class="meta">${CATS[r.c]}・${r.w===2&&r.how==='投票'?'二人とも引き分けに投票':esc(r.how)+'で決定'}</span><span class="ans">${[0,1].map(n=>`${esc(g.names[n])}「${esc(r.a[n]||'（口頭）')}」`).join('<br>')}</span></span><span class="winner-chip${r.w===2?' draw':''}">${esc(wn(g,r.w))}</span></li>`).join('')}</ul>`:'<p class="tab-desc">まだ勝負の記録がないよ。</p>'}</div>
     ${ro?'':`<div class="history-actions">${btn('undo',icon('undo',16)+'判定を取り消す','','',can?'':'disabled')}${btn('reset',icon('rotate',16)+'記録をリセット','','',h.length||g.round?'':'disabled')}</div>`}`]}
   const r=g.round,x=stat(g),top=bar(g);
   if(!r){const last=l.slice(-3);
     return['start',box(`<div class="idle"><div class="idle-head"><p class="kicker">${icon('gift',15)}二人で遊ぶクリスマスゲーム</p><h2 class="font-display">デート写真大喜利対決</h2><p class="desc">写真とお題に、それぞれ文字で回答。<br>同時公開のあと二人で投票。割れたらルーレット！</p></div>
     <div class="album">${l.length?`<div class="stack" aria-hidden="true">${last.map((p,i)=>{const o=i-(last.length-1)/2;return`<img src="${esc(src(p))}" alt="" style="left:calc(50% + ${o*54}px);transform:translateX(-50%) rotate(${o*7}deg);z-index:${i}">`}).join('')}</div>`:btn('addp',`<span class="empty-inner">${icon('camera',24)}<span style="font-size:.875rem;font-weight:700">二人の写真を入れてね</span><span style="font-size:11px">${busy||'タップで追加・まとめて選べるよ'}</span></span>`,'empty-polaroid','',ro?'disabled':'')}
-    <div class="album-meter"><div class="row"><span>デートアルバム</span><span>${l.length}/10枚${l.length>9?'・ばっちり！':''}</span></div><div class="meter"><div style="width:${l.length*10}%"></div></div></div>${l.length&&l.length<10&&!ro?btn('addp',icon('imagePlus',15)+(busy||'写真を追加する'),'add-photo-btn'):''}</div>
+    <div class="album-meter"><div class="row"><span>デートアルバム</span><span>${l.length}/100枚${l.length>99?'・ばっちり！':NET.lack?`・受け取り中 あと${NET.lack}枚`:''}</span></div><div class="meter"><div style="width:${l.length}%"></div></div></div>${l.length&&l.length<100&&!ro?btn('addp',icon('imagePlus',15)+(busy||'写真を追加する'),'add-photo-btn'):''}</div>
     ${local||ro?'':seats(g)+`<p class="hint" style="margin-top:-.5rem">${seat<2&&seat!=null&&online()&&NET.peerSeat===seat?'<b style="color:var(--accent)">相手も同じ名前を選んでいるよ</b>':'自分の名前をタップしてね。'}${btn('seat',seat===2?'1台で交代して遊ぶ（選択中）':'1台で交代して遊ぶ','link-btn underline','2','style="display:inline-flex"')}</p>`}
     <div class="target-group" role="group" aria-label="何点先取か">${[3,5,7].map(t=>btn('target',t+'点先取','',t,`aria-pressed="${g.target===t}" ${ro?'disabled':''}`)).join('')}</div></div>`,
     ro?'<p class="judge-note">二人が始めるのを待っているよ</p>':btn('start',icon('swords',22)+(x.s[0]+x.s[1]&&x.champ<0?`つづきから（${x.s[0]} - ${x.s[1]}）`:'対戦スタート'),'primary')+(local||seat===2||online()?'':`<div class="link-row">${btn('inv',icon('message',14)+'相手に招待リンクを送る','link-btn underline')}</div>`),top)]}
@@ -532,7 +547,7 @@ const A={
   flt(v){filter=+v;const s=scr.querySelector('.scroll');if(s)s.scrollTop=0;render()},
   addq(){const t=$('nq').value.trim();if(!t)return toast('お題を入力してね');$('nq').value='';put('customs',uid(),{t,at:Date.now()});toast('お題を追加したよ')},
   delq(v){ask('このお題を消す？',D.customs[v]?.t||'','消す',()=>put('customs',v,null))},
-  addp(){if(photos().length>=10)return toast('アルバムは10枚まで。入れ替えるときは1枚消してね');$('file').click()},
+  addp(){if(photos().length>=100)return toast('アルバムは100枚まで。入れ替えるときは1枚消してね');$('file').click()},
   capo(v){capId=v;render();$('c-'+v)?.focus()},capx(){capId='';render()},
   caps(v){const t=$('c-'+v).value.trim();capId='';put('photos',v,{...D.photos[v],cap:t});render()},
   delp(v){ask('この写真を消す？','アルバムから消えて、元には戻せないよ。','消す',async()=>{const p=D.photos[v];await put('photos',v,null);if(p?.asset)assets?.delete(p.asset).catch(()=>{})})}
@@ -543,13 +558,13 @@ scr.addEventListener('focusout',()=>{clearTimeout(redo);redo=setTimeout(render,3
 $('file').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';if(f.length)addPhotos(f)});
 scr.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing)return;const i=e.target.id;if(i==='nq')A.addq();else if(i==='n0'||i==='n1')A.names();else if(i.startsWith('c-'))A.caps(i.slice(2))});
 function shrink(f,max){return new Promise((ok,ng)=>{const u=URL.createObjectURL(f),i=new Image();i.onerror=ng;i.onload=()=>{const k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c)};i.src=u})}
-async function addPhotos(fs){const room=10-photos().length;if(fs.length>room)toast(`あと${room}枚まで入ります`);fs=fs.slice(0,room);let i=0,bad=0;
+async function addPhotos(fs){const room=100-photos().length;if(fs.length>room)toast(`あと${room}枚まで入ります`);fs=fs.slice(0,room);let i=0,bad=0;
   
   for(const f of fs){busy=`追加しています ${++i}/${fs.length}`;render();
-    try{const c=await shrink(f,900),o={cap:'',at:Date.now()+i};
-      if(1)o.data=c.toDataURL('image/jpeg',.72);else o.asset=(await assets.upload(await new Promise(r=>c.toBlob(r,'image/jpeg',.84)))).id;
+    try{const c=await shrink(f,800),o={cap:'',at:Date.now()+i};
+      if(1)o.data=c.toDataURL('image/jpeg',.7);else o.asset=(await assets.upload(await new Promise(r=>c.toBlob(r,'image/jpeg',.84)))).id;
       await put('photos',uid(),o)}catch{bad++}}
-  busy='';const r=G().round;if(r&&!r.res&&!D.photos[r.p]&&photos().length)edit(g=>{g.round.p=drawP(g,'')});render();if(bad)toast(`${bad}枚は追加できませんでした。別の写真で試してください`)}
+  busy='';const r=G().round;if(r&&!r.res&&!r.p&&photos().length)edit(g=>{g.round.p=drawP(g,'')});render();if(bad)toast(`${bad}枚は追加できませんでした。別の写真で試してください`)}
 
 /* 起動 */
 function goLocal(){mode='local';D={game:{},photos:{},customs:{},...ls.get('data')};render()}
