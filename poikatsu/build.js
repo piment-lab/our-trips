@@ -12,6 +12,7 @@ rep('<meta name="apple-mobile-web-app-title" content="Durip">', '<meta name="app
 rep('<meta name="application-name" content="Durip">', '<meta name="application-name" content="ポイ活">');
 rep('<title>Durip</title>', '<title>ポイ活</title>');
 rep('<meta name="theme-color" content="#0b1a3a">', '<meta name="theme-color" content="#e05a3a">');
+rep('</body>','<script src="enhance.js"></script>\n</body>');
 fs.writeFileSync('poikatsu/index.html', s);
 // アプリの更新チェック用の小さなファイル（version.json）を index.html の build に合わせる
 const bm = /name="durip-build" content="([^"]+)"/.exec(fs.readFileSync('index.html', 'utf8'));
